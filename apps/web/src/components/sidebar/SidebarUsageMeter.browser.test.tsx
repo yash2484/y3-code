@@ -89,6 +89,18 @@ describe("UsageMeter", () => {
     await expect.element(meter.getByText("83%")).toBeVisible();
     await expect.element(meter.getByText("5%", { exact: true })).toBeVisible();
     expect(meter.element().scrollWidth).toBeLessThanOrEqual(meter.element().clientWidth);
+
+    const cell = (text: string) =>
+      meter.getByText(text, { exact: true }).element().getBoundingClientRect();
+    expect(cell("Weekly").left).toBe(cell("Session").left);
+    expect(cell("Weekly").top).toBeGreaterThanOrEqual(cell("Session").bottom);
+  });
+
+  it("warns by what is left, not by pace alone", async () => {
+    await using screen = await renderMeter([claude(limits(17, 85))]);
+    // 17% used in the window's first 10% is ahead of pace, yet far from running out.
+    await expect.element(screen.getByText("83%")).not.toHaveClass("text-warning-foreground");
+    await expect.element(screen.getByText("15%")).toHaveClass("text-warning-foreground");
   });
 
   it("says so when a provider's limits cannot be read", async () => {

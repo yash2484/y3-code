@@ -23,7 +23,7 @@ import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
-import { limitReading, openUsageLimits } from "../chat/ThreadDetailsUsage";
+import { limitReading, limitTone, openUsageLimits } from "../chat/ThreadDetailsUsage";
 import { nextPoolReset } from "../chat/ThreadDetailsUsage.logic";
 import { providerClients } from "../settings/providerDriverMeta";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -84,7 +84,7 @@ export function UsageMeter({
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
 
   const describe = (window: LimitPoolWindow) => {
-    const { displayed, ahead, tone, timeLeft } = limitReading(window, now, showUsed);
+    const { displayed, left, ahead, timeLeft } = limitReading(window, now, showUsed);
     const next = nextPoolReset(window, now);
     const resetsAt = next?.member.window.resetsAt;
     return {
@@ -92,7 +92,8 @@ export function UsageMeter({
       label: window.label,
       displayed,
       ahead,
-      tone,
+      // Always on screen, so only a low balance colors the bar; pace shows as an icon.
+      tone: limitTone(left, false),
       tick: timeLeft === null ? null : usageLimitDisplayPercent(timeLeft, showUsed),
       resetsIn: next ? formatDuration(next.at - now, m) : null,
       resetsAt: resetsAt
@@ -172,7 +173,7 @@ export function UsageMeter({
               displayName={pool.name}
               iconClassName="size-4"
             />
-            <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(1.5rem,1fr)_auto_auto] items-center gap-x-2 gap-y-1">
+            <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(1.5rem,1fr)_auto_auto] @max-[14.5rem]:grid-cols-[auto_minmax(1.5rem,1fr)_auto] items-center gap-x-2 gap-y-1">
               {pool.windows.map((window) => (
                 <Fragment key={window.key}>
                   <span className="max-w-20 truncate">{window.label}</span>
@@ -209,7 +210,9 @@ export function UsageMeter({
                           : "text-foreground",
                     )}
                   >
-                    {window.ahead ? <TrendingUpIcon className="size-3" aria-hidden /> : null}
+                    {window.ahead ? (
+                      <TrendingUpIcon className="size-3 text-warning-foreground" aria-hidden />
+                    ) : null}
                     {window.displayed}%
                   </span>
                   <span className="text-end whitespace-nowrap tabular-nums @max-[14.5rem]:hidden">
