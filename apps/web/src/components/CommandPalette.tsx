@@ -60,12 +60,15 @@ import { resolveEnvironmentMachineKind } from "@t3tools/contracts/server";
 import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
+import { appAtomRegistry } from "../rpc/atomRegistry";
+import { NEXT_WAITING_SHORTCUT, openNextWaitingThread } from "../updates/updatesState";
 import {
   AppWindowIcon,
   ArrowLeftIcon,
   BotIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
+  ListTodoIcon,
   GiftIcon,
   CheckIcon,
   ChevronRightIcon,
@@ -2128,6 +2131,32 @@ function OpenCommandPaletteDialog(props: {
       },
     });
   }
+
+  actionItems.push(
+    {
+      kind: "action",
+      value: "action:updates",
+      searchTerms: ["updates", "projects", "waiting", "needs you", "progress", "overview"],
+      title: gt`Open updates`,
+      icon: <ListTodoIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        await navigate({ to: "/updates" });
+      },
+    },
+    {
+      kind: "action",
+      value: "action:next-waiting-thread",
+      searchTerms: ["next thread", "needs you", "waiting", "attention", "unread"],
+      title: gt`Open the next thread that needs you`,
+      titleTrailingContent: (
+        <span className="text-xs text-muted-foreground/70">{NEXT_WAITING_SHORTCUT}</span>
+      ),
+      icon: <ListTodoIcon className={ITEM_ICON_CLASS} />,
+      run: async () => {
+        openNextWaitingThread(appAtomRegistry, router);
+      },
+    },
+  );
 
   actionItems.push({
     kind: "action",

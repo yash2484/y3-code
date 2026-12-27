@@ -47,6 +47,14 @@ const epoch = (value: string | null | undefined) => {
   return Number.isFinite(at) ? at : null;
 };
 
+/** Whether a thread is one the user still has in front of them. */
+export const isOpenThread = (thread: EnvironmentThreadShell, now: string) =>
+  thread.archivedAt === null &&
+  thread.settledOverride !== "settled" &&
+  // A side chat's requests reach the user through its parent.
+  thread.lineage.sideChat !== true &&
+  !effectiveSnoozed(thread, { now });
+
 /** What waits on the user, longest wait first. `since` leaves out failures from before the card ran. */
 export function collectNeedsYouItems(
   threads: ReadonlyArray<EnvironmentThreadShell>,
@@ -55,15 +63,7 @@ export function collectNeedsYouItems(
   const now = new Date(options.now).toISOString();
   const items: NeedsYouItem[] = [];
   for (const thread of threads) {
-    if (
-      thread.archivedAt !== null ||
-      thread.settledOverride === "settled" ||
-      // A side chat's requests reach the user through its parent.
-      thread.lineage.sideChat === true ||
-      effectiveSnoozed(thread, { now })
-    ) {
-      continue;
-    }
+    if (!isOpenThread(thread, now)) continue;
     const listStatus = resolveThreadListStatus(thread);
     const status =
       listStatus === "ready" && thread.latestRun?.status === "failed" ? "failed" : listStatus;

@@ -9,6 +9,7 @@
 | Usage meter    | `components/sidebar/SidebarUsageMeter*`                                      | `sidebar/SidebarChrome.tsx`, `chat/ThreadDetailsUsage.tsx`                                                                                                                                    |
 | Thread menu    | `sidebar/useSidebarThreadWorkActions.ts`, `contextMenuTiles.browser.test.ts` | `Sidebar.tsx`, `sidebar/SidebarThreadRow.tsx`, `threadActionMenu.logic.ts`, `contextMenuFallback.ts`, `editorPreferences.ts`, `localApi.ts`, `remoteOpen.ts`, `packages/contracts/src/ipc.ts` |
 | Needs you card | `apps/web/src/needsYouCard/`, `native/needs-you-card/`                       | `appInit.tsx`, `ThreadNotificationCoordinator.tsx`, `settings/SettingsPanels.tsx`, `settings/settingsSearch.ts`, `vite-env.d.ts`, `test/fakeEnvironment.ts`                                   |
+| Updates page   | `apps/web/src/updates/`, `routes/_chat.updates.tsx`                          | `appInit.tsx`, `CommandPalette.tsx`, `sidebar/SidebarChrome.tsx`, `sidebar/mainAppLocation.ts`, `vite-env.d.ts`, `routeTree.gen.ts` (generated)                                               |
 | This project   | `FORK.md`, `.github/readme/y3/`                                              | `README.md`                                                                                                                                                                                   |
 
 Paths are inside `apps/web/src` or its `components` folder unless they start with `packages`, `native` or `test`.
@@ -23,4 +24,11 @@ Follow stable release tags such as `v0.1.19`, not `main` or nightly tags. The in
 4. Run `vp i`, then `vp run check` and the tests next to the files listed above.
 5. Rebuild the card's program if `native/needs-you-card` changed, and run its `test.ps1`.
 6. Build the interface into a new folder named after the version. Leave the folder in use alone until the desktop app itself has updated.
-7. Try all three features in the new build, then merge `sync/<tag>` into `y3` and push.
+7. Try all four features in the new build, then merge `sync/<tag>` into `y3` and push.
+
+## Build settings
+
+Both are optional and set when building the interface. They hold paths on my computer, so they are not in the repository.
+
+- `VITE_NEEDS_YOU_HELPER_DIR`: the folder with the card's program. Without it, the card is left out.
+- `VITE_UPDATES_FOLDERS`: the projects the Updates page shows from the start, as `C:\dev\shop=Shop;C:\dev\blog=Blog`. Without it, projects appear once I work in them or add them on the page.
