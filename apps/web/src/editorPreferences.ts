@@ -90,6 +90,22 @@ function resolveAndPersistPreferredEditor(availableEditors: readonly EditorId[])
   return editor ?? null;
 }
 
+/** The editor to name in a menu that lists the file manager on its own. Remembers nothing. */
+export function readPreferredCodeEditor(
+  availableEditors: ReadonlyArray<EditorId>,
+): EditorId | null {
+  const editors = EDITORS.map((editor) => editor.id).filter(
+    (id) => id !== "file-manager" && availableEditors.includes(id),
+  );
+  let stored: EditorId | null = null;
+  try {
+    stored = getLocalStorageItem(LAST_EDITOR_KEY, EditorId);
+  } catch (error) {
+    console.warn("Could not read the preferred editor.", error);
+  }
+  return stored !== null && editors.includes(stored) ? stored : (editors[0] ?? null);
+}
+
 export function useOpenInPreferredEditor(
   environmentId: EnvironmentId | null,
   availableEditors: readonly EditorId[],

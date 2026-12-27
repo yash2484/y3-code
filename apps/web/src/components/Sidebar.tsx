@@ -298,6 +298,7 @@ import {
   type SidebarProviderEntry,
   type SidebarSweepAction,
 } from "./sidebar/SidebarThreadRow";
+import { useSidebarThreadWorkActions } from "./sidebar/useSidebarThreadWorkActions";
 import {
   draftTerminalLabel,
   SidebarDraftBlock,
@@ -1108,6 +1109,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const folderRowsMultiline = useClientSettings((settings) => settings.boringSidebarMultilineRows);
   const groupTintEnabled = useClientSettings((settings) => settings.sidebarThreadGroupTint);
   const storedRowLayout = useClientSettings((settings) => settings.sidebarRowLayout);
+  const threadWork = useSidebarThreadWorkActions();
+  const [menuThreadKey, setMenuThreadKey] = useState<string | null>(null);
+  const threadMenuOpeningRef = useRef(0);
   const newThreadContext = useHandleNewThread();
   // Row callbacks capture only the handler; the rest of the context changes with the route.
   const { handleNewThread } = newThreadContext;
@@ -3101,13 +3105,20 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           joinMenuGroups([
             [
               ...(unpinMenuItem
-                ? [{ ...unpinMenuItem, disabled: !canOperateThreads(pinnedSelectedThreads) }]
+                ? [
+                    {
+                      ...unpinMenuItem,
+                      icon: "pin-off",
+                      disabled: !canOperateThreads(pinnedSelectedThreads),
+                    },
+                  ]
                 : []),
               ...(canSnoozeSelection
                 ? [
                     {
                       id: "snooze",
                       label: gt`Snooze (${{ count }})`,
+                      icon: "clock",
                       disabled: !canOperateThreads(selectedThreads, true),
                       children: [
                         ...snoozePresets.map((preset) => ({
@@ -3129,6 +3140,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               {
                 id: "settle",
                 label: gt`Settle (${{ count: settlingThreads.length }})`,
+                icon: "circle-check",
                 disabled: settlingThreads.length === 0 || !canOperateThreads(settlingThreads, true),
               },
               ...(markUnreadThreads.length > 0
@@ -3136,6 +3148,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     {
                       id: "mark-unread",
                       label: gt`Mark unread (${{ count: markUnreadThreads.length }})`,
+                      icon: "mail-open",
                     },
                   ]
                 : []),
@@ -3145,6 +3158,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 ? [
                     {
                       ...titleRegenerationMenuItem,
+                      icon: "refresh-cw",
                       disabled:
                         titleRegenerationMenuItem.disabled ||
                         !canOperateThreads(regeneratableTitleThreads),
@@ -3166,6 +3180,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               {
                 id: "delete",
                 label: gt`Delete (${{ count }})`,
+                icon: "trash",
                 destructive: true,
                 disabled: !canOperateThreads(selectedThreads),
               },
@@ -3422,6 +3437,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           thread.environmentId,
           messages,
         );
+        const work = threadWork.readWork(thread, threadWorkspacePath);
+        const menuOpening = ++threadMenuOpeningRef.current;
+        setMenuThreadKey(threadKey);
         // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
         const wasPoppedOut = isThreadPoppedOut(threadRef);
         const clicked = await settlePromise(() =>
@@ -3467,14 +3485,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 },
                 snoozePresets,
                 confirmsDelete: confirmThreadDelete,
+                ...work.menu,
               },
               messages,
             ),
             position,
             source,
-            { minWidth: 176 },
+            { minWidth: 240 },
           ),
         );
+        // Opening another row's menu closes this one after that row is already marked.
+        if (threadMenuOpeningRef.current === menuOpening) setMenuThreadKey(null);
         if (clicked._tag === "Failure" || clicked.value === null) return;
         if (
           threadActionRequiresOperate(clicked.value) &&
@@ -3502,6 +3523,44 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           case "ungroup":
             void setThreadGroups(ungrouped([thread]));
             return;
+          case "stop":
+            void threadWork.stop(threadRef);
+            return;
+          case "open-editor":
+          case "open-file-manager": {
+            const editor = clicked.value === "open-editor" ? work.editor : "file-manager";
+            if (threadWorkspacePath && editor) {
+              void threadWork.openFolder(thread.environmentId, threadWorkspacePath, editor);
+            }
+            return;
+          }
+          case "open-pull-request":
+            if (work.pullRequestUrl && threadWork.openPullRequest(threadRef, work.pullRequestUrl)) {
+              void navigateToThread(threadRef);
+            }
+            return;
+          case "new-thread-on-branch": {
+            const created = await settlePromise(() =>
+              handleNewThread(scopeProjectRef(thread.environmentId, thread.projectId), {
+                branch: thread.branch,
+                worktreePath: thread.worktreePath,
+                envMode: thread.worktreePath ? "worktree" : "local",
+                startFromOrigin: false,
+              }),
+            );
+            if (created._tag === "Failure") {
+              toastManager.add(
+                stackedThreadToast({
+                  type: "error",
+                  title: gt`Could not create thread`,
+                  description:
+                    thrownErrorMessage(squashAtomCommandFailure(created), messages) ??
+                    gt`An error occurred.`,
+                }),
+              );
+            }
+            return;
+          }
           case "popout":
             if (wasPoppedOut) closeThreadPopout(threadRef);
             else popOutThread(threadRef, messages);
@@ -4175,6 +4234,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           isRenaming={renamingThreadKey === threadKey}
                           renamingTitle={renamingThreadKey === threadKey ? renamingTitle : ""}
                           onContextMenu={handleThreadContextMenu}
+                          isMenuOpen={menuThreadKey === threadKey}
                           onSettle={attemptSettleStable}
                           onActionSweepStart={startActionSweep}
                           onUnsettle={attemptUnsettle}

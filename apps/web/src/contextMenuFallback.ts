@@ -179,6 +179,36 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
     { tag: "circle", attrs: { cx: "17", cy: "15", r: "3" } },
     { tag: "path", attrs: { d: "m21 19-1.9-1.9" } },
   ],
+  link: [
+    { tag: "path", attrs: { d: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" } },
+    { tag: "path", attrs: { d: "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" } },
+  ],
+  code: [
+    { tag: "path", attrs: { d: "m16 18 6-6-6-6" } },
+    { tag: "path", attrs: { d: "m8 6-6 6 6 6" } },
+  ],
+  ellipsis: [
+    { tag: "circle", attrs: { cx: "12", cy: "12", r: "1" } },
+    { tag: "circle", attrs: { cx: "19", cy: "12", r: "1" } },
+    { tag: "circle", attrs: { cx: "5", cy: "12", r: "1" } },
+  ],
+  "git-pull-request": [
+    { tag: "circle", attrs: { cx: "18", cy: "18", r: "3" } },
+    { tag: "circle", attrs: { cx: "6", cy: "6", r: "3" } },
+    { tag: "path", attrs: { d: "M13 6h3a2 2 0 0 1 2 2v7" } },
+    { tag: "path", attrs: { d: "M6 9v12" } },
+  ],
+  square: [{ tag: "rect", attrs: { width: "18", height: "18", x: "3", y: "3", rx: "2" } }],
+  "square-arrow-down-left": [
+    { tag: "rect", attrs: { width: "18", height: "18", x: "3", y: "3", rx: "2" } },
+    { tag: "path", attrs: { d: "m16 8-8 8" } },
+    { tag: "path", attrs: { d: "M16 16H8V8" } },
+  ],
+  "square-arrow-out-up-right": [
+    { tag: "path", attrs: { d: "M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6" } },
+    { tag: "path", attrs: { d: "m21 3-9 9" } },
+    { tag: "path", attrs: { d: "M15 3h6v6" } },
+  ],
   trash: [
     { tag: "path", attrs: { d: "M3 6h18" } },
     { tag: "path", attrs: { d: "M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" } },
@@ -362,14 +392,23 @@ export function showContextMenuFallback<T extends string>(
         (button) => !button.disabled,
       );
       const index = buttons.indexOf(ownerDocument.activeElement as HTMLButtonElement);
+      // Up and Down stop once at a row of tiles, on its first; Left and Right move within it.
+      const tileRowOf = (button: HTMLButtonElement | undefined) =>
+        button?.closest("[data-context-menu-tiles]") ?? null;
+      const tileRow = tileRowOf(buttons[index]);
+      const rowButtons = buttons.filter((button) => tileRow?.contains(button) === true);
+      const stops = buttons.filter((button, at) => {
+        const row = tileRowOf(button);
+        return row === null || row !== tileRowOf(buttons[at - 1]);
+      });
+      const stop = stops.indexOf(rowButtons[0] ?? buttons[index]!);
       let target: HTMLButtonElement | undefined;
       switch (event.key) {
         case "ArrowDown":
-          target = buttons[(index + 1) % buttons.length];
+          target = stops[(stop + 1) % stops.length];
           break;
         case "ArrowUp":
-          target =
-            buttons[(index < 0 ? buttons.length - 1 : index - 1 + buttons.length) % buttons.length];
+          target = stops.at(Math.max(stop, 0) - 1);
           break;
         case "Home":
           target = buttons[0];
@@ -378,6 +417,10 @@ export function showContextMenuFallback<T extends string>(
           target = buttons.at(-1);
           break;
         case "ArrowRight":
+          if (tileRow) {
+            target = rowButtons[(rowButtons.indexOf(buttons[index]!) + 1) % rowButtons.length];
+            break;
+          }
           if (buttons[index]?.getAttribute("aria-haspopup") !== "menu") return;
           buttons[index]?.click();
           break;
@@ -388,6 +431,10 @@ export function showContextMenuFallback<T extends string>(
           buttons[index]?.click();
           break;
         case "ArrowLeft":
+          if (tileRow) {
+            target = rowButtons.at(rowButtons.indexOf(buttons[index]!) - 1);
+            break;
+          }
           if (level === 0) return;
         // Fall through to cancel this submenu only.
         case "Escape": {
@@ -484,7 +531,10 @@ export function showContextMenuFallback<T extends string>(
       inner.style.cssText =
         "max-height:calc(100vh - 0.5rem);min-width:0;max-width:24rem;overflow-x:hidden;overflow-y:auto;padding:0.25rem;";
 
+      let tileRow: HTMLDivElement | null = null;
       for (const item of entries) {
+        const isTile = item.tile === true;
+        if (!isTile || item.separatorBefore === true) tileRow = null;
         if (item.separatorBefore === true && inner.children.length > 0) {
           const separator = document.createElement("div");
           separator.className = "mx-2 my-1 h-px bg-border";
@@ -531,6 +581,11 @@ export function showContextMenuFallback<T extends string>(
           button.style.opacity = "0.64";
           button.style.pointerEvents = "none";
         }
+        if (isTile) {
+          button.style.cssText +=
+            "flex:1 1 0;min-width:0;flex-direction:column;justify-content:center;gap:0.25rem;padding:0.375rem 0.25rem;font-size:0.75rem;line-height:1rem;";
+          if (item.detail) button.title = `${item.label} (${item.detail})`;
+        }
 
         if (typeof item.checked === "boolean") {
           button.setAttribute("role", "menuitemradio");
@@ -559,13 +614,15 @@ export function showContextMenuFallback<T extends string>(
         }
 
         const label = document.createElement("span");
-        label.className = "min-w-0 flex-1 truncate";
+        label.className = isTile ? "max-w-full truncate" : "min-w-0 flex-1 truncate";
         label.textContent = item.label;
         button.appendChild(label);
 
         if (item.detail) {
           // The comma gives screen readers a pause between label and detail.
           button.setAttribute("aria-label", `${item.label}, ${item.detail}`);
+        }
+        if (item.detail && !isTile) {
           const detail = document.createElement("span");
           detail.className = "ms-auto shrink-0 ps-4 text-muted-foreground text-xs";
           detail.style.cssText =
@@ -577,7 +634,7 @@ export function showContextMenuFallback<T extends string>(
         if (hasChildren) {
           button.setAttribute("aria-haspopup", "menu");
           button.setAttribute("aria-expanded", "false");
-          const chevron = createIconElement("chevron-right", "neutral");
+          const chevron = isTile ? null : createIconElement("chevron-right", "neutral");
           if (chevron) {
             chevron.setAttribute(
               "class",
@@ -610,8 +667,9 @@ export function showContextMenuFallback<T extends string>(
           const openSubmenu = (focusFirstItem = false) => {
             if (submenuTriggerStack[level + 1] !== button || !menuStack[level + 1]) {
               const rect = button.getBoundingClientRect();
-              const nextLeft = rect.right + 4;
-              const nextTop = rect.top;
+              // Beside a tile sit its neighbours, so its submenu opens under it.
+              const nextLeft = isTile ? rect.left : rect.right + 4;
+              const nextTop = isTile ? rect.bottom + 2 : rect.top;
               openMenu(item.children!, nextLeft, nextTop, level + 1, button);
               button.setAttribute("aria-expanded", "true");
             }
@@ -630,9 +688,10 @@ export function showContextMenuFallback<T extends string>(
             button.focus({ preventScroll: true });
             isHovered = true;
             updateHighlight();
-            if (hasChildren) {
+            if (hasChildren && !isTile) {
               openSubmenu();
-            } else {
+            } else if (submenuTriggerStack[level + 1] !== button) {
+              // A tile waits for a click, or crossing the row would cover the list with submenus.
               closeMenusFromLevel(level + 1);
             }
           };
@@ -663,7 +722,7 @@ export function showContextMenuFallback<T extends string>(
               }
               return;
             }
-            if (hasChildren && submenuTriggerStack[level + 1] === button) {
+            if (hasChildren && !isTile && submenuTriggerStack[level + 1] === button) {
               const submenu = menuStack[level + 1];
               if (!submenu || isNodeWithinMenuStack(event.relatedTarget, [submenu])) {
                 return;
@@ -735,7 +794,14 @@ export function showContextMenuFallback<T extends string>(
           }
         }
 
-        inner.appendChild(button);
+        if (isTile && tileRow === null) {
+          tileRow = document.createElement("div");
+          tileRow.style.cssText = "display:flex;gap:0.125rem;";
+          tileRow.dataset.contextMenuTiles = "true";
+          tileRow.setAttribute("role", "group");
+          inner.appendChild(tileRow);
+        }
+        (tileRow ?? inner).appendChild(button);
       }
 
       menu.appendChild(inner);
@@ -773,7 +839,8 @@ export function showContextMenuFallback<T extends string>(
         const { width } = menu.getBoundingClientRect();
         const roomLeft = parentTrigger.getBoundingClientRect().left - 4;
         const roomRight = view.innerWidth - preferredLeft;
-        const flipLeft = width > roomRight && roomLeft > roomRight;
+        const opensBelow = parentTrigger.closest("[data-context-menu-tiles]") !== null;
+        const flipLeft = !opensBelow && width > roomRight && roomLeft > roomRight;
         clampMenuPosition(menu, flipLeft ? roomLeft - width : preferredLeft, preferredTop, view);
       });
     };

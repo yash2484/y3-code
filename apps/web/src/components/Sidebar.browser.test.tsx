@@ -46,6 +46,7 @@ import {
 } from "../state/entities";
 import { projectFaviconUrlAtom } from "../state/assets";
 import { useEnvironmentIdentities } from "../state/environments";
+import { readEnvironmentScope } from "../state/session";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
@@ -920,6 +921,103 @@ describe("sidebar thread click", () => {
 
     expect(navigate).toHaveBeenCalledWith(
       expect.objectContaining({ params: expect.objectContaining({ threadId: "thread-1" }) }),
+    );
+  });
+});
+
+describe("sidebar thread menu", () => {
+  it("marks the thread it acts on and stops or branches from that one", async () => {
+    using stack = new DisposableStack();
+    const previousSettings = getClientSettings();
+    stack.defer(() => __setClientSettingsForTests(previousSettings));
+    __setClientSettingsForTests({ ...DEFAULT_CLIENT_SETTINGS, sidebarWorkingShelfEnabled: false });
+    const activeProject = project("active");
+    const runningThread: EnvironmentThreadShell = {
+      ...threadShell(activeProject.id, 1),
+      branch: "feature/login",
+      runtime: {
+        status: "running",
+        activeRunId: RunId.make("run-1"),
+        providerInstanceId: ProviderInstanceId.make("codex"),
+      } as EnvironmentThreadShell["runtime"],
+    };
+    const threads = [threadShell(activeProject.id, 0), runningThread];
+    vi.mocked(readEnvironmentScope).mockReturnValue(true);
+    stack.defer(() => vi.mocked(readEnvironmentScope).mockReset());
+    // No thread is open, so a row's highlight can only come from its menu.
+    vi.mocked(useThreadRouteTarget).mockReturnValue(null);
+    stack.defer(() => vi.mocked(useThreadRouteTarget).mockReset());
+    const command = vi.fn().mockResolvedValue(AsyncResult.success(undefined));
+    const handleNewThread = vi.fn().mockResolvedValue(null);
+    vi.mocked(useProjects).mockReturnValue([activeProject]);
+    vi.mocked(useQuietThreadShells).mockReturnValue(threads);
+    vi.mocked(useOrchestrationCommand).mockReturnValue(command);
+    vi.mocked(useHandleNewThread).mockReturnValue({
+      activeDraftThread: null,
+      activeThread: null,
+      defaultProjectRef: null,
+      defaultProjectFallbackReady: true,
+      handleNewThread,
+      routeDraftId: null,
+      routeThreadRef: null,
+    });
+    stack.defer(() => {
+      vi.mocked(useProjects).mockReset();
+      vi.mocked(useQuietThreadShells).mockReset();
+      vi.mocked(useOrchestrationCommand).mockReset();
+      vi.mocked(useHandleNewThread).mockReset();
+    });
+    await using screen = await render(
+      <SidebarProvider>
+        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+      </SidebarProvider>,
+      { router: "/" },
+    );
+    const row = (index: number) => {
+      const thread = threads[index]!;
+      const key = scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+      return page.elementLocator(screen.container.querySelector(`[data-sidebar-row="${key}"]`)!);
+    };
+    const action = (name: string) => page.getByRole("menuitem", { name });
+
+    await userEvent.click(row(1), { button: "right" });
+    await expect.element(row(1)).toHaveClass("bg-sidebar-row-selected");
+    await expect.element(row(0)).not.toHaveClass("bg-sidebar-row-selected");
+    await userEvent.click(action("Stop"));
+    await expect.element(row(1)).not.toHaveClass("bg-sidebar-row-selected");
+    expect(command).toHaveBeenCalledExactlyOnceWith({
+      environmentId: runningThread.environmentId,
+      input: { threadId: runningThread.id },
+    });
+
+    // Moving the menu to another thread moves the mark with it.
+    await userEvent.click(row(1), { button: "right" });
+    await expect.element(action("Stop")).toBeVisible();
+    // Dispatched: in a window this small the open menu covers the first row.
+    await act(() => {
+      row(0)
+        .element()
+        .dispatchEvent(
+          new MouseEvent("contextmenu", {
+            bubbles: true,
+            cancelable: true,
+            button: 2,
+            clientX: 20,
+            clientY: 20,
+          }),
+        );
+    });
+    await expect.element(row(0)).toHaveClass("bg-sidebar-row-selected");
+    await expect.element(row(1)).not.toHaveClass("bg-sidebar-row-selected");
+    await expect.element(action("Stop")).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(row(0)).not.toHaveClass("bg-sidebar-row-selected");
+
+    await userEvent.click(row(1), { button: "right" });
+    await userEvent.click(action("New thread on branch"));
+    expect(handleNewThread).toHaveBeenCalledExactlyOnceWith(
+      { environmentId: runningThread.environmentId, projectId: runningThread.projectId },
+      { branch: "feature/login", worktreePath: null, envMode: "local", startFromOrigin: false },
     );
   });
 });

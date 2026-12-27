@@ -65,10 +65,8 @@ export function createLocalApi(): LocalApi {
         source?: ContextMenuSource,
         options?: { minWidth: number },
       ): Promise<T | null> => {
+        // Every platform draws its own menu: native ones drop icons, tiles and the theme.
         const m = await getMessages();
-        if (window.desktopBridge && window.desktopBridge.getClientPlatform() !== "darwin") {
-          return window.desktopBridge.showContextMenu(items, position, source) as Promise<T | null>;
-        }
         return showContextMenuFallback(items, position, source, m, options?.minWidth);
       },
       close: async () => {

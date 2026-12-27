@@ -34,6 +34,8 @@ export interface ContextMenuItem<T extends string = string> {
   iconImage?: string;
   separatorBefore?: boolean;
   checked?: boolean;
+  /** Neighbouring tiles share one row, icon over label. Native menus list them as plain items. */
+  tile?: boolean;
   children?: readonly ContextMenuItem<T>[];
 }
 
