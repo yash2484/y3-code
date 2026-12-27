@@ -96,8 +96,7 @@ describe("waitingThreads", () => {
 
 describe("readRemovals", () => {
   const listed = (item: EnvironmentThreadShell) => waitingThreads([item], NOW);
-  const over = (key: string, item: EnvironmentThreadShell) =>
-    readRemovals([key], [item], listed(item));
+  const over = (key: string, item: EnvironmentThreadShell) => readRemovals([key], [item]);
 
   it.each(["completed", "failed"])("ends a removal only once its result is read: %s", (status) => {
     const unread = thread("a", ended(status, 5, 40));
@@ -111,6 +110,16 @@ describe("readRemovals", () => {
     const older = ended(status, 50, 1);
     older.run.latestRun.runId = "older";
     expect(over(key, thread("a", older))).toEqual([]);
+    // Neither does snoozing it, nor a cached copy from before the run ended.
+    const snoozed = { ...ended(status, 5, 40), snoozedUntil: time(-60), snoozedAt: time(1) };
+    expect(over(key, thread("a", snoozed))).toEqual([]);
+    const cached = ended("running", 5, 1);
+    expect(
+      over(
+        key,
+        thread("a", { run: { latestRun: { ...cached.run.latestRun, completedAt: null } } }),
+      ),
+    ).toEqual([]);
   });
 });
 

@@ -8,6 +8,7 @@ import {
   hasUnseenCompletion,
   resolveThreadListStatus,
 } from "@t3tools/client-runtime/state/thread-status";
+import { hasUnseenRunFailure } from "@t3tools/client-runtime/state/thread-settled";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 
 import {
@@ -74,7 +75,7 @@ export function waitingThreads(
 }
 
 const order = (left: WaitingThread, right: WaitingThread) =>
-  RANK[left.kind] - RANK[right.kind] || left.at - right.at;
+  RANK[left.kind] - RANK[right.kind] || left.at - right.at || left.key.localeCompare(right.key);
 
 /**
  * The next waiting thread after the open one, going round to the first. `last` is the one this
@@ -92,24 +93,29 @@ export function nextWaitingThread(
 }
 
 /**
- * Removals whose result the user has since read, so marking it unread shows it again. A thread
- * that is not loaded, or not caught up with the run that was removed, proves nothing.
+ * Removals whose result the user has since read, so marking it unread shows it again. Snoozing the
+ * thread, or a cached copy still showing the run at work, does not count as reading it.
  */
 export function readRemovals(
   removed: ReadonlyArray<string>,
   threads: ReadonlyArray<EnvironmentThreadShell>,
-  waiting: ReadonlyArray<WaitingThread>,
 ): ReadonlyArray<string> {
-  const latestRuns = new Map(
-    threads.map((thread) => [
-      scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
-      thread.latestRun?.runId,
-    ]),
+  const readRuns = new Map(
+    threads
+      .filter(
+        (thread) =>
+          thread.latestRun?.completedAt != null &&
+          !hasUnseenCompletion(thread) &&
+          !hasUnseenRunFailure(thread),
+      )
+      .map((thread) => [
+        scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+        thread.latestRun!.runId,
+      ]),
   );
-  const current = new Set(waiting.map((item) => item.key));
   return removed.filter((key) => {
     const [threadKey, , runId] = key.split("|");
-    return latestRuns.get(threadKey!) === runId && !current.has(key);
+    return readRuns.get(threadKey!) === runId;
   });
 }
 

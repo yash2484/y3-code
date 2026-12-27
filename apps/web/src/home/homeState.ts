@@ -1,4 +1,5 @@
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { isIndefiniteSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { AnyRouter } from "@tanstack/react-router";
 import * as Atom from "effect/reactivity/Atom";
@@ -56,9 +57,12 @@ const MAX_WAIT_MS = 60_000;
 /** The time the lists below use. It moves on when a snoozed thread wakes, with no thread changing. */
 const nowAtom = Atom.make((get) => {
   const now = Date.now();
-  const wakes = get(environmentThreadShells.navigationThreadShellsAtom)
-    .map((thread) => Date.parse(thread.snoozedUntil ?? ""))
-    .filter((wake) => wake > now);
+  const wakes = get(environmentThreadShells.navigationThreadShellsAtom).flatMap(
+    ({ snoozedUntil }) => {
+      const wake = Date.parse(snoozedUntil ?? "");
+      return wake > now && !isIndefiniteSnooze(snoozedUntil!) ? [wake] : [];
+    },
+  );
   if (wakes.length > 0) {
     // Looked at again at least once a minute, since a timer stands still while the computer sleeps.
     const timer = setTimeout(
@@ -70,12 +74,12 @@ const nowAtom = Atom.make((get) => {
   return now;
 }).pipe(Atom.withLabel("web-home-now"));
 
-const allWaitingAtom = Atom.make((get) =>
-  waitingThreads(get(environmentThreadShells.navigationThreadShellsAtom), get(nowAtom)),
-).pipe(Atom.withLabel("web-home-all-waiting"));
 const waitingAtom = Atom.make((get) => {
   const removed = get(removedAtom);
-  return get(allWaitingAtom).filter((item) => !removed.has(item.key));
+  return waitingThreads(
+    get(environmentThreadShells.navigationThreadShellsAtom),
+    get(nowAtom),
+  ).filter((item) => !removed.has(item.key));
 }).pipe(Atom.withLabel("web-home-waiting"));
 export const homeThreadsAtom = Atom.make((get) =>
   homeThreads(
@@ -194,12 +198,11 @@ export function startHome(registry: AtomRegistry.AtomRegistry, router: AnyRouter
   };
   window.addEventListener("keydown", onKeyDown);
   const forget = registry.subscribe(
-    allWaitingAtom,
-    (waiting) => {
+    environmentThreadShells.navigationThreadShellsAtom,
+    (threads) => {
       const removed = registry.get(removedAtom);
       if (removed.size === 0) return;
-      const shells = registry.get(environmentThreadShells.navigationThreadShellsAtom);
-      const read = readRemovals([...removed], shells, waiting);
+      const read = readRemovals([...removed], threads);
       if (read.length > 0) restoreToHome(read);
     },
     { immediate: true },
