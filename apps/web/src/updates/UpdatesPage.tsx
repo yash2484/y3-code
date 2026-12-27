@@ -18,6 +18,7 @@ import { useScratchProject } from "../hooks/useScratchProject";
 import { cn } from "../lib/utils";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { lastReplyAtom } from "../needsYouCard/lastReply";
+import { useAllEnvironmentShellsBootstrapped } from "../state/entities";
 import { environmentProjects } from "../state/projects";
 import { environmentThreadDetails, environmentThreadShells } from "../state/threads";
 import { isUrgent, openThreads, type WaitingKind } from "./updates.logic";
@@ -43,6 +44,9 @@ export function UpdatesPage() {
   const threads = useAtomValue(environmentThreadShells.navigationThreadShellsAtom);
   const { waiting, working, quiet } = openThreads(threads, now);
   const count = waiting.length;
+  const isEmpty = count + working.length + quiet.length === 0;
+  // Nothing is listed yet while the threads load, which is not the same as having none.
+  const isLoading = !useAllEnvironmentShellsBootstrapped() && isEmpty;
 
   return (
     <SidebarInset
@@ -58,9 +62,11 @@ export function UpdatesPage() {
           </WorkspaceBreadcrumbItem>
         </WorkspaceBreadcrumb>
         <p className="min-w-0 truncate text-muted-foreground text-sm">
-          {count === 0
-            ? gt`Nothing needs you`
-            : gt`${plural({ count }, { one: part`${{ count }} thread needs you`, other: part`${{ count }} threads need you` })}`}
+          {isLoading
+            ? null
+            : count === 0
+              ? gt`Nothing needs you`
+              : gt`${plural({ count }, { one: part`${{ count }} thread needs you`, other: part`${{ count }} threads need you` })}`}
         </p>
       </WorkspacePageHeader>
       <div className="topbar-scroll-fade scrollbar-gutter-both min-h-0 flex-1 overflow-y-auto">
@@ -100,7 +106,7 @@ export function UpdatesPage() {
               />
             ))}
           </Group>
-          {waiting.length + working.length + quiet.length === 0 ? (
+          {isLoading ? null : isEmpty ? (
             <p className="py-10 text-center text-muted-foreground text-sm">
               <T>No open threads.</T>
             </p>

@@ -118,3 +118,22 @@ it("steps through waiting threads with the shortcut, from anywhere", async () =>
   await vi.waitFor(() => expect(at()).toContain("login"));
   stop();
 });
+
+it("is the page the app opens on, and the sidebar row leads back to it", async () => {
+  using _environment = installFakeEnvironment([approval("login", 3), threadWithHistory("docs", 1)]);
+  await page.viewport(1280, 860);
+  await using app = await openApp("/");
+  const at = () => app.router.state.location.pathname;
+  const row = page.getByRole("button", { name: "Updates, 1 thread needs you" });
+
+  await vi.waitFor(() => expect(at()).toBe("/updates"));
+  await expect.element(row).toHaveAttribute("aria-current", "page");
+  await page
+    .getByRole("main")
+    .getByRole("button", { name: /Thread docs/ })
+    .click();
+  await vi.waitFor(() => expect(at()).toContain("docs"));
+  await expect.element(row).not.toHaveAttribute("aria-current");
+  await row.click();
+  await vi.waitFor(() => expect(at()).toBe("/updates"));
+});

@@ -16,13 +16,16 @@ import { revealThreadPopout } from "../threadPopoutStore";
 import { resolveThreadRouteTarget } from "../threadRoutes";
 import { isUrgent, nextWaitingThread, waitingThreads } from "./updates.logic";
 
-/** How many threads are stopped until the user acts. */
-export const urgentCountAtom = Atom.make(
-  (get) =>
-    waitingThreads(get(environmentThreadShells.navigationThreadShellsAtom), Date.now()).filter(
-      (item) => isUrgent(item.kind),
-    ).length,
-).pipe(Atom.withLabel("web-updates-urgent-count"));
+const waitingAtom = Atom.make((get) =>
+  waitingThreads(get(environmentThreadShells.navigationThreadShellsAtom), Date.now()),
+).pipe(Atom.withLabel("web-updates-waiting"));
+export const waitingCountAtom = Atom.make((get) => get(waitingAtom).length).pipe(
+  Atom.withLabel("web-updates-waiting-count"),
+);
+/** Whether an agent is stopped until the user acts, rather than only finished. */
+export const hasUrgentAtom = Atom.make((get) =>
+  get(waitingAtom).some((item) => isUrgent(item.kind)),
+).pipe(Atom.withLabel("web-updates-urgent"));
 
 export function openThread(router: AnyRouter, threadRef: ScopedThreadRef) {
   if (revealThreadPopout(threadRef)) return;
