@@ -11,6 +11,7 @@ import {
   buildNeedsYouCard,
   collectNeedsYouItems,
   createNeedsYouDeck,
+  plainReply,
   REMIND_LATER_MS,
 } from "./needsYouCard.logic";
 
@@ -117,12 +118,13 @@ const question = (changes: Record<string, unknown> = {}, request: Record<string,
 const build = (
   shell: EnvironmentThreadShell,
   requests: PendingThreadRequests | null,
-  options: { canOperate?: boolean; error?: string } = {},
+  options: { canOperate?: boolean; error?: string; reply?: string } = {},
 ) =>
   buildNeedsYouCard({
     item: collect([shell])[0]!,
     projectTitle: "my-app",
     requests,
+    reply: options.reply ?? null,
     canOperate: options.canOperate ?? true,
     error: options.error ?? null,
     m: mSource,
@@ -255,18 +257,12 @@ describe("buildNeedsYouCard", () => {
     expect(ids(build(failed("a", 2, { lastErrorClass: "usage_limit" }), null))).toEqual(["open"]);
   });
 
-  it("shows the agent's last words without markup, and never the user's own", () => {
-    const say = (role: string, text: string) =>
-      build(
-        asks("a", "command", 1, {
-          latestVisibleMessage: { id: "m", role, text, updatedAt: time(1) },
-        }),
-        approval(),
-      ).content.did;
-    expect(say("assistant", "## Done\n\n**Fixed** the [loop](x.ts).\n```\ncode\n```")).toBe(
-      "Done\nFixed the loop.",
+  it("shows the agent's last words without markup", () => {
+    const reply = plainReply(
+      "## Done\n\n**Fixed** the [loop](x.ts).\n```\ncode\n```\n| a |\n| - |\n- Tests pass",
     );
-    expect(say("user", "please push")).toBe("");
+    expect(reply).toBe("Done\nFixed the loop.\n• Tests pass");
+    expect(build(asks("a", "command"), approval(), { reply }).content.did).toBe(reply);
   });
 
   it("says why an answer did not go through", () => {

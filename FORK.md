@@ -28,7 +28,4 @@ Follow stable release tags such as `v0.1.19`, not `main` or nightly tags. The in
 
 ## Build settings
 
-Both are optional and set when building the interface. They hold paths on my computer, so they are not in the repository.
-
-- `VITE_NEEDS_YOU_HELPER_DIR`: the folder with the card's program. Without it, the card is left out.
-- `VITE_UPDATES_FOLDERS`: the projects the Updates page shows from the start, as `C:\dev\shop=Shop;C:\dev\blog=Blog`. Without it, projects appear once I work in them or add them on the page.
+`VITE_NEEDS_YOU_HELPER_DIR` is the folder with the card's program, set when building the interface. It is a path on my computer, so it is not in the repository. Without it, the card is left out.

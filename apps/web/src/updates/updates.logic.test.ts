@@ -1,7 +1,4 @@
-import type {
-  EnvironmentProject,
-  EnvironmentThreadShell,
-} from "@t3tools/client-runtime/state/models";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -9,15 +6,7 @@ import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestratio
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import {
-  belongsTo,
-  folderKey,
-  folderThreads,
-  nextWaitingThread,
-  parseDefaultFolders,
-  resolveFolders,
-  waitingThreads,
-} from "./updates.logic";
+import { nextWaitingThread, openThreads, waitingThreads } from "./updates.logic";
 
 const NOW = Date.parse("2026-12-27T12:00:00.000Z");
 const time = (minutesAgo: number) => DateTime.makeUnsafe(NOW - minutesAgo * 60_000);
@@ -76,8 +65,6 @@ const asks = (minutesAgo: number) => ({
   status: "waiting",
   pendingRuntimeRequest: { id: "request", kind: "command", createdAt: time(minutesAgo) },
 });
-const project = (id: string, workspaceRoot: string, more: Record<string, unknown> = {}) =>
-  ({ id, environmentId: ENV, title: id, workspaceRoot, ...more }) as unknown as EnvironmentProject;
 
 describe("waitingThreads", () => {
   it("puts stopped agents before errors, and errors before unread results", () => {
@@ -116,71 +103,29 @@ describe("nextWaitingThread", () => {
   });
 });
 
-describe("resolveFolders", () => {
-  const shop = project("shop", "C:\\dev\\shop");
-  const blog = project("blog", "C:\\dev\\blog");
-  const dev = project("dev", "C:\\dev", {
-    trackedFolders: [{ path: "C:\\dev\\api", name: "api", discovered: true }],
-  });
-  const resolve = (
-    changes: Partial<Parameters<typeof resolveFolders>[0]> = {},
-    followed: Partial<Parameters<typeof resolveFolders>[0]["followed"]> = {},
-  ) =>
-    resolveFolders({
-      defaults: parseDefaultFolders("C:\\dev\\shop=The shop; C:\\dev\\api"),
-      projects: [shop, blog, dev],
-      threads: [],
-      scratchRoot: null,
-      ...changes,
-      followed: { since: NOW - 60_000, added: {}, hidden: {}, ...followed },
-    });
-  const titles = (folders: ReadonlyArray<{ readonly title: string }>) =>
-    folders.map((folder) => folder.title);
-
-  it("shows the chosen folders and offers the rest, but not a folder of repositories", () => {
-    const { shown, others } = resolve();
-    expect(titles(shown)).toEqual(["The shop", "api"]);
-    expect(titles(others)).toEqual(["blog"]);
-    expect(shown[0]).toMatchObject({ project: { id: "shop" }, ownProject: true });
-    // Not a project of its own, so its threads start in the one around it.
-    expect(shown[1]).toMatchObject({ project: { id: "dev" }, ownProject: false });
-  });
-
-  it("follows a project the user writes in after the page was first opened", () => {
-    const at = (minutesAgo: number) =>
-      thread("t", { projectId: "blog", latestUserMessageAt: time(minutesAgo) });
-    expect(titles(resolve({ threads: [at(5)] }).shown)).not.toContain("blog");
-    expect(titles(resolve({ threads: [at(0)] }).shown)).toContain("blog");
-  });
-
-  it("keeps a hidden project away until the user writes in it again", () => {
-    const hidden = { [folderKey("C:\\dev\\shop")]: NOW - 30_000 };
-    const wrote = (at: number) => thread("t", { latestUserMessageAt: DateTime.makeUnsafe(at) });
-    expect(titles(resolve({ threads: [wrote(NOW - 40_000)] }, { hidden }).shown)).toEqual(["api"]);
-    expect(titles(resolve({ threads: [wrote(NOW)] }, { hidden }).shown)).toEqual([
-      "The shop",
-      "api",
-    ]);
-  });
-
-  it("matches threads by project or checkout, never by a similar folder name", () => {
-    const [shopFolder, api] = resolve().shown;
-    const inDev = (worktreePath: string | null) => thread("t", { projectId: "dev", worktreePath });
-    expect(belongsTo(thread("t"), shopFolder!)).toBe(true);
-    expect(belongsTo(inDev(null), api!)).toBe(false);
-    expect(belongsTo(inDev("C:\\dev\\api\\.worktrees\\x"), api!)).toBe(true);
-    expect(belongsTo(inDev("C:\\dev\\api-old"), api!)).toBe(false);
-  });
-
-  it("tells working threads from the last one", () => {
-    const { latest, running } = folderThreads(
+describe("openThreads", () => {
+  it("lists every open thread once, and leaves out the ones put away", () => {
+    const { waiting, working, quiet } = openThreads(
       [
         thread("old", { updatedAt: time(50) }),
+        thread("read", ended("completed", 5, 1)),
         thread("busy", { status: "running", activeRunId: "r", latestRunId: "r" }),
+        thread("asks", asks(1)),
+        thread("settled", { settledOverride: "settled" }),
+        thread("archived", { archivedAt: time(1) }),
+        thread("snoozed", { snoozedUntil: time(-60), snoozedAt: time(1) }),
+        thread("helper", {
+          lineage: {
+            rootThreadId: "busy",
+            parentThreadId: "busy",
+            relationshipToParent: "subagent",
+          },
+        }),
       ],
-      resolve().shown[0]!,
+      NOW,
     );
-    expect(latest?.id).toBe("busy");
-    expect(running.map((item) => item.id)).toEqual(["busy"]);
+    expect(waiting.map((item) => item.thread.id)).toEqual(["asks"]);
+    expect(working.map((item) => item.id)).toEqual(["busy"]);
+    expect(quiet.map((item) => item.id)).toEqual(["read", "old"]);
   });
 });

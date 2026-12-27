@@ -147,14 +147,14 @@ function wholeText(text: string): string | null {
   return scan.parts.map((part) => (part.named ? `[${part.text}]` : part.text)).join("");
 }
 
-/** The agent's last words as plain text. */
-export function lastWords(thread: Pick<EnvironmentThreadShell, "source">): string {
-  const message = thread.source.latestVisibleMessage;
-  if (message?.role !== "assistant") return "";
-  const text = message.text
+/** The start of an agent's Markdown message as plain text. */
+export function plainReply(markdown: string): string {
+  const text = markdown
     .replace(/```[\s\S]*?(?:```|$)/g, "")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/^\s{0,3}#{1,6}\s+/gm, "")
+    .replace(/^\s*\|.*$/gm, "")
+    .replace(/^\s*[-*+]\s+/gm, "• ")
     .replace(/\*\*|`/g, "")
     .replace(/\n{2,}/g, "\n")
     .trim();
@@ -173,6 +173,8 @@ export function buildNeedsYouCard(input: {
   readonly projectTitle: string | null;
   /** Null when the request's details did not load; the card then only opens the chat. */
   readonly requests: PendingThreadRequests | null;
+  /** The agent's last message, or null when it did not load. */
+  readonly reply: string | null;
   readonly canOperate: boolean;
   readonly error: string | null;
   readonly m: MessageResolver;
@@ -184,7 +186,7 @@ export function buildNeedsYouCard(input: {
         ? item.thread.title
         : `${input.projectTitle} · ${item.thread.title}`,
     at: item.at,
-    did: lastWords(item.thread),
+    did: input.reply ?? "",
     typed: false,
     ...(input.error === null ? {} : { note: input.error }),
   };

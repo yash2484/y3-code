@@ -5,6 +5,7 @@ import {
   runAtomCommand,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
+import { lastReplyAtom } from "./lastReply";
 import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
 import { AuthOrchestrationOperateScope, AuthTerminalOperateScope } from "@t3tools/contracts/auth";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -154,6 +155,7 @@ function run(registry: AtomRegistry.AtomRegistry, router: AnyRouter): () => void
     readonly from: number;
     readonly stop: () => void;
     requests: PendingThreadRequests | null;
+    reply: string | null;
   } | null = null;
 
   const canOperate = (environmentId: EnvironmentId) =>
@@ -173,36 +175,47 @@ function run(registry: AtomRegistry.AtomRegistry, router: AnyRouter): () => void
   };
 
   // Details of the one item on the card, so nothing else is loaded in the background.
-  const watchDetails = (item: NeedsYouItem | null) => {
-    const wanted =
-      item !== null && (item.kind === "approval" || item.kind === "question") ? item : null;
+  const watchDetails = (wanted: NeedsYouItem | null) => {
     if (details?.key === wanted?.key) return;
     details?.stop();
     details = null;
     if (wanted === null) return;
-    const atom = environmentThreadDetails.pendingRequestsAtom(wanted.threadRef);
     const next = {
       key: wanted.key,
       from: Date.now(),
       requests: null as PendingThreadRequests | null,
+      reply: null as string | null,
       stop: () => {},
     };
     details = next;
-    next.stop = registry.subscribe(
-      atom,
+    const stopRequests = registry.subscribe(
+      environmentThreadDetails.pendingRequestsAtom(wanted.threadRef),
       (requests) => {
         next.requests = requests;
         if (details === next) look();
       },
       { immediate: true },
     );
+    const stopReply = registry.subscribe(
+      lastReplyAtom(wanted.threadRef),
+      (reply) => {
+        next.reply = reply;
+        if (details === next) look();
+      },
+      { immediate: true },
+    );
+    next.stop = () => {
+      stopRequests();
+      stopReply();
+    };
   };
-  const requestsLoaded = (item: NeedsYouItem) =>
-    item.kind === "approval"
-      ? (details?.requests?.approvals.length ?? 0) > 0
+  const detailsLoaded = (item: NeedsYouItem) =>
+    details?.reply != null &&
+    (item.kind === "approval"
+      ? (details.requests?.approvals.length ?? 0) > 0
       : item.kind === "question"
-        ? (details?.requests?.userInputs.length ?? 0) > 0
-        : true;
+        ? (details.requests?.userInputs.length ?? 0) > 0
+        : true);
 
   let looking = false;
   let again = false;
@@ -263,7 +276,7 @@ function run(registry: AtomRegistry.AtomRegistry, router: AnyRouter): () => void
       return;
     }
     const { item } = place;
-    if (!requestsLoaded(item)) {
+    if (!detailsLoaded(item)) {
       const left = (details?.from ?? now) + DETAILS_TIMEOUT_MS - now;
       if (left > 0) {
         // Keep the card for this item if it is up; otherwise wait rather than show a half-empty one.
@@ -282,6 +295,7 @@ function run(registry: AtomRegistry.AtomRegistry, router: AnyRouter): () => void
       item,
       projectTitle: project?.title ?? null,
       requests: details?.requests ?? null,
+      reply: details?.reply ?? null,
       canOperate: canOperate(item.threadRef.environmentId),
       error: errors.get(item.key) ?? null,
       m,

@@ -1,15 +1,16 @@
-import { WS_METHODS } from "@t3tools/contracts/rpc";
-import { RuntimeRequestId } from "@t3tools/contracts/baseSchemas";
+import { NodeId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2RuntimeRequest,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
 import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
-import * as Effect from "effect/Effect";
 import { page, userEvent } from "vite-plus/test/browser";
 import { expect, it, vi } from "vite-plus/test";
 
 import "~/components/ChatView";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
-  answerRpc,
   type FakeDriver,
   type FakeThread,
   installFakeEnvironment,
@@ -30,8 +31,6 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
 });
 
 const NOW = Date.parse("2026-03-17T20:00:00.000Z");
-const FOLDERS_KEY = "t3code:updates-folders:v1";
-const DISMISSED_KEY = "t3code:updates-dismissed:v1";
 
 function approval(name: string, minutesAgo: number): FakeThread {
   const thread = threadWithHistory(name, 1);
@@ -46,80 +45,56 @@ function approval(name: string, minutesAgo: number): FakeThread {
       activeRunId: run.id,
       pendingRuntimeRequest: { id, kind: "command", createdAt },
     },
+    items: [
+      ...thread.items,
+      {
+        ...thread.items[0]!,
+        id: TurnItemId.make(`item-${name}`),
+        ordinal: 9,
+        status: "waiting",
+        completedAt: null,
+        requestId: id,
+        type: "approval_request",
+        requestKind: "command",
+        prompt: `git push origin ${name}`,
+      } as unknown as OrchestrationV2TurnItem,
+    ],
+    runtimeRequests: [
+      {
+        id,
+        kind: "command",
+        nodeId: NodeId.make(`node-${name}`),
+        status: "pending",
+        createdAt,
+        resolvedAt: null,
+        responseCapability: { type: "live" },
+      } as unknown as OrchestrationV2RuntimeRequest,
+    ],
   };
 }
 
-/** Follows two folders: the project's own, and one inside it that is not a project. */
-function follow(root: string, notes: Record<string, string>) {
-  localStorage.setItem(
-    FOLDERS_KEY,
-    JSON.stringify({
-      since: 8_000_000_000_000,
-      added: Object.fromEntries(Object.keys(notes).map((path) => [path, path])),
-      hidden: {},
-    }),
-  );
-  const files = answerRpc(WS_METHODS.projectsReadFile, (input: { readonly cwd: string }) => {
-    const contents = notes[input.cwd] ?? "";
-    return Effect.succeed({
-      relativePath: "PROGRESS.md",
-      contents,
-      byteLength: contents.length,
-      truncated: false,
-      exists: contents !== "",
-    });
-  });
-  return {
-    root,
-    [Symbol.dispose]: () => {
-      files[Symbol.dispose]();
-      localStorage.removeItem(FOLDERS_KEY);
-      localStorage.removeItem(DISMISSED_KEY);
-    },
-  };
-}
-
-it("shows what each project needs, then where it was left, and remembers a dismissal", async () => {
-  using _environment = installFakeEnvironment([approval("login", 3)]);
-  using _notes = follow("/workspace", {
-    "/workspace/render": "",
-    "/workspace/render/site":
-      "Now: Home page is built\nNext: Try it on a phone\nWaiting on you: Decide the merge",
-  });
+it("shows what each open thread is up to, the ones that need the user first", async () => {
+  using _environment = installFakeEnvironment([
+    threadWithHistory("docs", 1),
+    { ...threadWithHistory("old", 1), shell: { settledOverride: "settled" } },
+    approval("login", 3),
+  ]);
   await using app = await openApp("/updates");
+  const main = page.getByRole("main");
 
-  await expect.element(page.getByRole("heading", { name: "site" })).toBeVisible();
-  await expect.element(page.getByText("Home page is built")).toBeVisible();
-  await expect.element(page.getByText("Try it on a phone")).toBeVisible();
-  await expect.element(page.getByText("2 things need you")).toBeVisible();
-  // A stopped agent comes before a decision in the notes.
-  const headings = page.getByRole("heading", { level: 2 }).elements();
-  const siteAt = headings.findIndex((heading) => heading.textContent === "site");
-  expect(siteAt).toBe(headings.length - 1);
+  await expect.element(main.getByText("1 thread needs you")).toBeVisible();
+  await expect.element(main.getByText("Needs approval")).toBeVisible();
+  await expect.element(main.getByText("git push origin login")).toBeVisible();
+  await expect.element(main.getByText(/^Answer 0 for docs\./)).toBeVisible();
+  const headings = main.getByRole("heading", { level: 2 }).elements();
+  expect(headings.map((heading) => heading.textContent)).toEqual([
+    "Needs you",
+    "Open, nothing new",
+  ]);
+  await expect.element(main.getByText("Thread old")).not.toBeInTheDocument();
 
-  await page.getByRole("button", { name: "Dismiss" }).click();
-  await expect.element(page.getByText("Decide the merge")).not.toBeInTheDocument();
-  await expect.element(page.getByText("1 thing needs you")).toBeVisible();
-  expect(localStorage.getItem(DISMISSED_KEY)).toContain("Decide the merge");
-
-  await page.getByRole("button", { name: "Open thread" }).click();
-  await vi.waitFor(() => expect(app.router.state.location.pathname).toContain("login"));
-});
-
-it("starts a thread that knows where the notes are", async () => {
-  using _environment = installFakeEnvironment([]);
-  using _notes = follow("/workspace", {
-    "/workspace/render/site": "Now: Home page is built\nNext: nothing\nWaiting on you: nothing",
-  });
-  await using _app = await openApp("/updates");
-
-  await expect.element(page.getByText("Nothing needs you")).toBeVisible();
-  await page.getByRole("button", { name: "New thread with these notes" }).click();
-  await expect
-    .element(page.getByTestId("composer-editor"))
-    .toHaveTextContent(
-      "Continue work on site in /workspace/render/site. Read PROGRESS.md there first, then tell me where things stand and what you suggest doing next.",
-    );
+  await main.getByRole("button", { name: /Thread docs/ }).click();
+  await vi.waitFor(() => expect(app.router.state.location.pathname).toContain("docs"));
 });
 
 it("steps through waiting threads with the shortcut, from anywhere", async () => {
@@ -131,7 +106,7 @@ it("steps through waiting threads with the shortcut, from anywhere", async () =>
   const at = () => app.router.state.location.pathname;
   const press = () => userEvent.keyboard("{Control>}{Shift>}U{/Shift}{/Control}");
 
-  await expect.element(page.getByText("2 things need you")).toBeVisible();
+  await expect.element(page.getByRole("main").getByText("2 threads need you")).toBeVisible();
   await press();
   await vi.waitFor(() => expect(at()).toContain("login"));
   await expect

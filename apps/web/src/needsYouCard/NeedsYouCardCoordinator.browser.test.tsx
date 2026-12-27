@@ -198,6 +198,7 @@ it("shows a waiting approval and sends the clicked answer", async () => {
   await vi.waitFor(
     () =>
       expect(helper.card).toMatchObject({
+        did: expect.stringContaining("Answer 0 for"),
         who: "render · Thread login",
         code: "git push origin login",
         position: null,

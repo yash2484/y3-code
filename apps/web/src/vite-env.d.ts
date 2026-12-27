@@ -8,8 +8,6 @@ interface ImportMetaEnv {
   readonly VITE_WS_URL: string;
   /** Folder holding NeedsYou.exe on this computer; unset leaves the "Needs you" card out. */
   readonly VITE_NEEDS_YOU_HELPER_DIR?: string;
-  /** Folders the Updates page follows from the start, as `path=Title;path`. */
-  readonly VITE_UPDATES_FOLDERS?: string;
   readonly VITE_HOSTED_APP_URL: string;
   readonly VITE_HOSTED_APP_CHANNEL: string;
   readonly VITE_RELEASE_CHANNEL: string;
