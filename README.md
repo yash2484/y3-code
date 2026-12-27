@@ -62,7 +62,7 @@ In the desktop app, press **Alt**, choose **View → Use Custom Frontend…** an
 
 ## Known limits
 
-- The interface still shows T3 Code's name in places, because it comes from their source code.
+- The interface still shows T3 Code's name and logo in places, because it comes from their source code.
 - The text I added is in English only.
 - I use and test this on one Windows laptop.
 
