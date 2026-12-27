@@ -321,7 +321,7 @@ function EndedThreads(props: {
           <Button
             ref={undoRef}
             size="sm"
-            variant="ghost"
+            variant="ghost-muted"
             onClick={() => {
               flushSync(() => {
                 restoreToHome(removed);
@@ -334,7 +334,11 @@ function EndedThreads(props: {
           </Button>
         ) : null}
         {count > 0 && isOpen ? (
-          <Button size="sm" variant="ghost" onClick={() => remove(items.map((item) => item.key))}>
+          <Button
+            size="sm"
+            variant="ghost-muted"
+            onClick={() => remove(items.map((item) => item.key))}
+          >
             <T context="button, removes every finished thread from Home">Clear all</T>
           </Button>
         ) : null}
