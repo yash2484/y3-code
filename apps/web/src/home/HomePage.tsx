@@ -10,7 +10,7 @@ import {
   isOrchestrationV2WorkActive,
   orchestrationV2SubagentDisplayStatus,
 } from "@t3tools/contracts/orchestrationV2";
-import { useRouter } from "@tanstack/react-router";
+import { Navigate, useRouter } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 import { msg, part, plural, T, useGT, useMessages } from "gt-react";
@@ -30,12 +30,13 @@ import { useLocalStorage } from "../hooks/useLocalStorage";
 import { cn } from "../lib/utils";
 import { workspaceAreaProps } from "../lib/workspaceFocus";
 import { lastReplyAtom } from "../needsYouCard/lastReply";
-import { useAllEnvironmentShellsBootstrapped } from "../state/entities";
+import { useAllEnvironmentShellsBootstrapped, useProjects } from "../state/entities";
 import { environmentThreadDetails } from "../state/threads";
 import {
   type ActiveThread,
   currentTask,
   headline,
+  isDisconnected,
   startedAt,
   type WaitingKind,
   type WaitingThread,
@@ -72,8 +73,11 @@ export function HomePage() {
   const gt = useGT();
   const { active, ended } = useAtomValue(homeThreadsAtom);
   const bootstrapped = useAllEnvironmentShellsBootstrapped();
+  const hasProjects = useProjects().length > 0;
   const headingId = useId();
 
+  // The first page shows how to add a project.
+  if (bootstrapped && !hasProjects) return <Navigate to="/" replace />;
   return (
     <SidebarInset
       {...workspaceAreaProps("home", 1)}
@@ -175,6 +179,11 @@ function ActiveRow({ item, loaded }: { readonly item: ActiveThread; readonly loa
               {task.text}
             </span>
           ) : null}
+          {!waiting && isDisconnected(thread) ? (
+            <span className="text-muted-foreground text-sm">
+              <T>Not connected, so this may be out of date</T>
+            </span>
+          ) : null}
           {waiting ? (
             <span className="wrap-anywhere line-clamp-2 pt-1 text-sm text-warning-foreground">
               {ask
@@ -274,6 +283,7 @@ function EndedThreads(props: {
   const [isOpen, setOpen] = useLocalStorage(ENDED_OPEN_STORAGE_KEY, true, Schema.Boolean);
   const [removed, setRemoved] = useState<ReadonlyArray<string>>([]);
   const undoRef = useRef<HTMLButtonElement>(null);
+  const foldRef = useRef<HTMLButtonElement>(null);
   const count = items.length;
   const remove = (keys: ReadonlyArray<string>) => {
     // The button just used leaves the page, so its focus moves to the one that takes it back.
@@ -290,6 +300,7 @@ function EndedThreads(props: {
         <h2 className="min-w-0 flex-1 text-muted-foreground text-sm">
           {count > 0 ? (
             <button
+              ref={foldRef}
               type="button"
               aria-expanded={isOpen}
               aria-controls={listId}
@@ -312,8 +323,11 @@ function EndedThreads(props: {
             size="sm"
             variant="ghost"
             onClick={() => {
-              restoreToHome(removed);
-              setRemoved([]);
+              flushSync(() => {
+                restoreToHome(removed);
+                setRemoved([]);
+              });
+              foldRef.current?.focus();
             }}
           >
             <T context="button, puts back the threads just removed from Home">Undo</T>

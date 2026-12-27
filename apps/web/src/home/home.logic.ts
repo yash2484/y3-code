@@ -1,5 +1,9 @@
 import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentThreadShell, ThreadStructure } from "@t3tools/client-runtime/state/models";
+import {
+  type EnvironmentThreadShell,
+  resolveThreadWorkingStartedAt,
+  type ThreadStructure,
+} from "@t3tools/client-runtime/state/models";
 import {
   hasUnseenCompletion,
   resolveThreadListStatus,
@@ -36,18 +40,12 @@ const RANK: Record<WaitingKind, number> = {
 const needsAnswer = (kind: WaitingKind) => RANK[kind] === 0;
 export const isUrgent = (kind: WaitingKind) => RANK[kind] < 2;
 
-/** Names one result until the thread is visited, so marking it unread later brings it back to Home. */
-const unreadKey = (result: string, thread: EnvironmentThreadShell) =>
-  `${result}|${thread.lastVisitedAt ?? ""}`;
-
 /** Threads that wait on the user: stopped agents first, then errors, then unread results. */
 export function waitingThreads(
   threads: ReadonlyArray<EnvironmentThreadShell>,
   now: number,
 ): ReadonlyArray<WaitingThread> {
-  const stopped = collectNeedsYouItems(threads, { since: 0, now }).map((item) =>
-    needsAnswer(item.kind) ? item : { ...item, key: unreadKey(item.key, item.thread) },
-  );
+  const stopped = collectNeedsYouItems(threads, { since: 0, now });
   const stoppedKeys = new Set(stopped.map((item) => scopedThreadKey(item.threadRef)));
   const iso = new Date(now).toISOString();
   const finished = threads.flatMap((thread): WaitingThread[] => {
@@ -62,25 +60,64 @@ export function waitingThreads(
       return [];
     }
     const at = Date.parse(thread.latestRun!.completedAt!);
-    const result = `${key}|finished|${thread.latestRun!.runId}`;
-    return [{ key: unreadKey(result, thread), kind: "finished", threadRef, thread, at }];
+    return [
+      {
+        key: `${key}|finished|${thread.latestRun!.runId}`,
+        kind: "finished",
+        threadRef,
+        thread,
+        at,
+      },
+    ];
   });
-  return [...stopped, ...finished].toSorted(
-    (left, right) => RANK[left.kind] - RANK[right.kind] || left.at - right.at,
-  );
+  return [...stopped, ...finished].toSorted(order);
 }
 
-/** The next waiting thread after the open one, going round to the first. */
+const order = (left: WaitingThread, right: WaitingThread) =>
+  RANK[left.kind] - RANK[right.kind] || left.at - right.at;
+
+/**
+ * The next waiting thread after the open one, going round to the first. `last` is the one this
+ * opened before, whose place counts when reading it took it off the list.
+ */
 export function nextWaitingThread(
   waiting: ReadonlyArray<WaitingThread>,
   openThreadKey: string | null,
+  last: WaitingThread | null = null,
 ): WaitingThread | null {
-  const open = waiting.findIndex((item) => scopedThreadKey(item.threadRef) === openThreadKey);
-  const next = waiting[(open + 1) % waiting.length];
-  return next === undefined || waiting.indexOf(next) === open ? null : next;
+  const isOpen = (item: WaitingThread) => scopedThreadKey(item.threadRef) === openThreadKey;
+  const others = waiting.filter((item) => !isOpen(item));
+  const from = waiting.find(isOpen) ?? (last !== null && isOpen(last) ? last : null);
+  return (from && others.find((item) => order(item, from) > 0)) ?? others[0] ?? null;
 }
 
-const WORKING = new Set(["working", "waiting", "preparing"]);
+/**
+ * Removals whose result the user has since read, so marking it unread shows it again. A thread
+ * that is not loaded, or not caught up with the run that was removed, proves nothing.
+ */
+export function readRemovals(
+  removed: ReadonlyArray<string>,
+  threads: ReadonlyArray<EnvironmentThreadShell>,
+  waiting: ReadonlyArray<WaitingThread>,
+): ReadonlyArray<string> {
+  const latestRuns = new Map(
+    threads.map((thread) => [
+      scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+      thread.latestRun?.runId,
+    ]),
+  );
+  const current = new Set(waiting.map((item) => item.key));
+  return removed.filter((key) => {
+    const [threadKey, , runId] = key.split("|");
+    return latestRuns.get(threadKey!) === runId && !current.has(key);
+  });
+}
+
+// Only a thread with an agent at work reports its lost connection.
+const DISCONNECTED = new Set(["connecting", "reconnecting", "offline"]);
+const WORKING = new Set(["working", "waiting", "preparing", ...DISCONNECTED]);
+export const isDisconnected = (thread: EnvironmentThreadShell) =>
+  DISCONNECTED.has(resolveThreadListStatus(thread));
 
 /** An agent at work, or stopped until the user answers it. */
 export interface ActiveThread {
@@ -120,7 +157,10 @@ export function homeThreads(
 }
 
 export const startedAt = (thread: EnvironmentThreadShell) =>
-  thread.latestRun?.startedAt ?? thread.latestRun?.requestedAt ?? null;
+  resolveThreadWorkingStartedAt(thread) ??
+  thread.latestRun?.startedAt ??
+  thread.latestRun?.requestedAt ??
+  null;
 
 export interface CurrentTask {
   readonly text: string;

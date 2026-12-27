@@ -10,7 +10,9 @@ import {
   currentTask,
   headline,
   homeThreads,
+  isDisconnected,
   nextWaitingThread,
+  readRemovals,
   waitingThreads,
 } from "./home.logic";
 
@@ -92,21 +94,24 @@ describe("waitingThreads", () => {
   });
 });
 
-describe("a removed result", () => {
-  const key = (run: object, visited: number) =>
-    waitingThreads([thread("a", { run: { latestRun: run, lastVisitedAt: iso(visited) } })], NOW)[0]
-      ?.key;
+describe("readRemovals", () => {
+  const listed = (item: EnvironmentThreadShell) => waitingThreads([item], NOW);
+  const over = (key: string, item: EnvironmentThreadShell) =>
+    readRemovals([key], [item], listed(item));
 
-  it.each(["completed", "failed"])(
-    "keeps its name until it is visited or runs again: %s",
-    (status) => {
-      const run = { runId: "run", status, completedAt: iso(5) };
-      expect(key(run, 40)).toBe(key(run, 40));
-      expect(key(run, 40)).not.toBe(key({ ...run, runId: "next" }, 40));
-      // Opened, then marked unread again.
-      expect(key(run, 40)).not.toBe(key(run, 6));
-    },
-  );
+  it.each(["completed", "failed"])("ends a removal only once its result is read: %s", (status) => {
+    const unread = thread("a", ended(status, 5, 40));
+    const { key } = listed(unread)[0]!;
+    expect(over(key, unread)).toEqual([]);
+    expect(over(key, thread("a", ended(status, 5, 1)))).toEqual([key]);
+    // Marking it unread always sets the same visit time, just before the run ended.
+    expect(listed(thread("a", ended(status, 5, 6)))[0]!.key).toBe(key);
+    // Another thread, or one still showing an older run, says nothing about this result.
+    expect(over(key, thread("b", ended(status, 5, 1)))).toEqual([]);
+    const older = ended(status, 50, 1);
+    older.run.latestRun.runId = "older";
+    expect(over(key, thread("a", older))).toEqual([]);
+  });
 });
 
 describe("nextWaitingThread", () => {
@@ -118,6 +123,22 @@ describe("nextWaitingThread", () => {
     expect(nextWaitingThread(waiting, "other")?.thread.id).toBe("a");
     expect(nextWaitingThread(waiting, a!)?.thread.id).toBe("b");
     expect(nextWaitingThread(waiting, b!)?.thread.id).toBe("a");
+  });
+
+  it("goes on from a result that reading took off the list", () => {
+    const results = waitingThreads(
+      [
+        thread("a", asks(2)),
+        thread("c", ended("completed", 9, 40)),
+        thread("d", ended("completed", 8, 40)),
+      ],
+      NOW,
+    );
+    const opened = results[1]!;
+    const left = results.filter((item) => item !== opened);
+    const openKey = scopedThreadKey(opened.threadRef);
+    expect(nextWaitingThread(left, openKey, opened)?.thread.id).toBe("d");
+    expect(nextWaitingThread(left, "other", opened)?.thread.id).toBe("a");
   });
 
   it("has nowhere to go when only the open thread waits, or none do", () => {
@@ -162,6 +183,15 @@ describe("homeThreads", () => {
     ]);
     expect(results.map((item) => item.thread.id)).toEqual(["broke", "done"]);
   });
+});
+
+it("keeps an agent at work on Home while its environment reconnects", () => {
+  const lost = {
+    ...thread("a", { run: { runtime: { status: "running" } } }),
+    connectionPhase: "reconnecting",
+  } as unknown as EnvironmentThreadShell;
+  expect(isDisconnected(lost)).toBe(true);
+  expect(homeThreads([lost], [], NOW).active).toHaveLength(1);
 });
 
 describe("currentTask", () => {

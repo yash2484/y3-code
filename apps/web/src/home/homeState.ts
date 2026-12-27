@@ -1,4 +1,4 @@
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { AnyRouter } from "@tanstack/react-router";
 import * as Atom from "effect/reactivity/Atom";
@@ -13,21 +13,30 @@ import {
   subscribeLocalStorageKey,
   writeLocalStorageValue,
 } from "../hooks/useLocalStorage";
-import { resolveShortcutCommand } from "../keybindings";
+import { shortcutConflictKey } from "../keybindings";
 import { resolveThreadOpenRoute } from "../lib/sideChatPane";
 import { isTerminalFocused } from "../lib/terminalFocus";
+import { isModelPickerOpen } from "../modelPickerVisibility";
+import { blockConfirmationShortcut } from "../shortcuts/dispatcher";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { environmentThreadShells } from "../state/threads";
 import { revealThreadPopout } from "../threadPopoutStore";
 import { resolveThreadRouteTarget } from "../threadRoutes";
-import { homeThreads, isUrgent, nextWaitingThread, waitingThreads } from "./home.logic";
+import {
+  readRemovals,
+  homeThreads,
+  isUrgent,
+  nextWaitingThread,
+  type WaitingThread,
+  waitingThreads,
+} from "./home.logic";
 
 const REMOVED_STORAGE_KEY = "t3code:home-removed:v1";
 const RemovedKeys = Schema.Array(Schema.String);
 // Far more than Home ever lists, so an old entry is dropped only once its thread is long gone.
 const MAX_REMOVED = 500;
 
-/** Results the user took off Home. Each names one result, so a thread's next one shows again. */
+/** Results the user took off Home. Each names one run, so what the thread ends with next shows. */
 const removedAtom = Atom.make((get) => {
   const read = () =>
     new Set(readLocalStorageValue(REMOVED_STORAGE_KEY, [] as ReadonlyArray<string>, RemovedKeys));
@@ -42,17 +51,37 @@ export const removeFromHome = (keys: ReadonlyArray<string>) =>
 export const restoreToHome = (keys: ReadonlyArray<string>) =>
   updateRemoved((removed) => removed.filter((key) => !keys.includes(key)));
 
+const MAX_WAIT_MS = 60_000;
+
+/** The time the lists below use. It moves on when a snoozed thread wakes, with no thread changing. */
+const nowAtom = Atom.make((get) => {
+  const now = Date.now();
+  const wakes = get(environmentThreadShells.navigationThreadShellsAtom)
+    .map((thread) => Date.parse(thread.snoozedUntil ?? ""))
+    .filter((wake) => wake > now);
+  if (wakes.length > 0) {
+    // Looked at again at least once a minute, since a timer stands still while the computer sleeps.
+    const timer = setTimeout(
+      () => get.refreshSelf(),
+      Math.min(Math.min(...wakes) - now + 1, MAX_WAIT_MS),
+    );
+    get.addFinalizer(() => clearTimeout(timer));
+  }
+  return now;
+}).pipe(Atom.withLabel("web-home-now"));
+
+const allWaitingAtom = Atom.make((get) =>
+  waitingThreads(get(environmentThreadShells.navigationThreadShellsAtom), get(nowAtom)),
+).pipe(Atom.withLabel("web-home-all-waiting"));
 const waitingAtom = Atom.make((get) => {
   const removed = get(removedAtom);
-  return waitingThreads(get(environmentThreadShells.navigationThreadShellsAtom), Date.now()).filter(
-    (item) => !removed.has(item.key),
-  );
+  return get(allWaitingAtom).filter((item) => !removed.has(item.key));
 }).pipe(Atom.withLabel("web-home-waiting"));
 export const homeThreadsAtom = Atom.make((get) =>
   homeThreads(
     get(environmentThreadShells.navigationThreadShellsAtom),
     get(waitingAtom),
-    Date.now(),
+    get(nowAtom),
   ),
 ).pipe(Atom.withLabel("web-home-threads"));
 export const waitingCountAtom = Atom.make((get) => get(waitingAtom).length).pipe(
@@ -71,14 +100,17 @@ export function openThread(router: AnyRouter, threadRef: ScopedThreadRef) {
   });
 }
 
+// Opening a result takes it off the list, so its place there is kept to go on from.
+let lastOpened: WaitingThread | null = null;
+
 export function openNextWaitingThread(registry: AtomRegistry.AtomRegistry, router: AnyRouter) {
   const route = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
-  const openRef = route?.kind === "server" ? route.threadRef : null;
-  const next = nextWaitingThread(
-    registry.get(waitingAtom),
-    openRef && scopedThreadKey(scopeThreadRef(openRef.environmentId, openRef.threadId)),
-  );
-  if (next !== null) return openThread(router, next.threadRef);
+  const openKey = route?.kind === "server" ? scopedThreadKey(route.threadRef) : null;
+  const next = nextWaitingThread(registry.get(waitingAtom), openKey, lastOpened);
+  if (next !== null) {
+    lastOpened = next;
+    return openThread(router, next.threadRef);
+  }
   toastManager.add({
     id: "home-nothing-waiting",
     title: mSource(msg("No other thread needs you")),
@@ -93,6 +125,12 @@ export function openNextWaitingThread(registry: AtomRegistry.AtomRegistry, route
 export const HOME_SHORTCUT = "Ctrl+H";
 export const NEXT_WAITING_SHORTCUT = "Ctrl+Shift+U";
 
+const plain = { modKey: false, metaKey: false, altKey: false, shiftKey: false, ctrlKey: true };
+const HOME_KEYS = shortcutConflictKey({ ...plain, key: "h" });
+const NEXT_KEYS = shortcutConflictKey({ ...plain, key: "u", shiftKey: true });
+
+/** Marks the sidebar row that leads to Home, which keeps focus after a click. */
+export const HOME_ROW_ATTRIBUTE = "data-home-row";
 /** Marks a thread's button on Home, for the arrow keys. */
 export const HOME_THREAD_ATTRIBUTE = "data-home-thread";
 
@@ -101,11 +139,20 @@ function moveOnHome(step: 1 | -1): boolean {
   const buttons = [...document.querySelectorAll<HTMLElement>(`[${HOME_THREAD_ATTRIBUTE}]`)];
   const focused = document.activeElement;
   const page = buttons[0]?.closest("main");
-  if (!page || (focused !== null && focused !== document.body && !page.contains(focused))) {
-    return false;
-  }
-  const at = buttons.indexOf(focused as HTMLElement);
-  const next = at === -1 ? buttons[0] : buttons[at + step];
+  if (!page) return false;
+  const isInPage = focused !== null && page.contains(focused);
+  const isElsewhere =
+    focused !== null && focused !== document.body && !focused.hasAttribute(HOME_ROW_ATTRIBUTE);
+  if (!isInPage && isElsewhere) return false;
+  const follows = (button: HTMLElement) =>
+    focused!.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING;
+  const precedes = (button: HTMLElement) =>
+    focused!.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_PRECEDING;
+  const next = !isInPage
+    ? buttons[0]
+    : step === 1
+      ? buttons.find(follows)
+      : buttons.findLast(precedes);
   next?.focus();
   return true;
 }
@@ -117,7 +164,8 @@ export function startHome(registry: AtomRegistry.AtomRegistry, router: AnyRouter
       event.altKey ||
       event.metaKey ||
       event.isComposing ||
-      isCommandPaletteOpen()
+      isCommandPaletteOpen() ||
+      isModelPickerOpen()
     ) {
       return;
     }
@@ -132,7 +180,10 @@ export function startHome(registry: AtomRegistry.AtomRegistry, router: AnyRouter
     if (
       (!isHome && !isNext) ||
       isTerminalFocused() ||
-      resolveShortcutCommand(event, registry.get(primaryServerKeybindingsAtom)) !== null
+      registry
+        .get(primaryServerKeybindingsAtom)
+        .some((rule) => shortcutConflictKey(rule.shortcut) === (isHome ? HOME_KEYS : NEXT_KEYS)) ||
+      blockConfirmationShortcut(event)
     ) {
       return;
     }
@@ -142,5 +193,19 @@ export function startHome(registry: AtomRegistry.AtomRegistry, router: AnyRouter
     else openNextWaitingThread(registry, router);
   };
   window.addEventListener("keydown", onKeyDown);
-  return () => window.removeEventListener("keydown", onKeyDown);
+  const forget = registry.subscribe(
+    allWaitingAtom,
+    (waiting) => {
+      const removed = registry.get(removedAtom);
+      if (removed.size === 0) return;
+      const shells = registry.get(environmentThreadShells.navigationThreadShellsAtom);
+      const read = readRemovals([...removed], shells, waiting);
+      if (read.length > 0) restoreToHome(read);
+    },
+    { immediate: true },
+  );
+  return () => {
+    window.removeEventListener("keydown", onKeyDown);
+    forget();
+  };
 }

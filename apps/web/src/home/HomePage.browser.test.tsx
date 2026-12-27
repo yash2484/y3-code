@@ -3,6 +3,7 @@ import type {
   OrchestrationV2RuntimeRequest,
   OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
+import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
 import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
 import { page, userEvent } from "vite-plus/test/browser";
@@ -145,7 +146,7 @@ it("takes finished threads off Home, puts them back, and folds them away", async
   localStorage.removeItem("t3code:home-removed:v1");
   localStorage.removeItem("t3code:home-finished-open:v1");
   await page.viewport(1280, 860);
-  await using _app = await openApp("/home");
+  await using app = await openApp("/home");
   const docs = main.getByRole("button", { name: /Answer 0 for docs/ });
   const heading = (count: number) =>
     main.getByRole("button", { name: `${count} finished while you were away` });
@@ -169,6 +170,9 @@ it("takes finished threads off Home, puts them back, and folds them away", async
 
   await heading(2).click();
   await expect.element(docs).not.toBeInTheDocument();
+  await app.router.navigate({ to: "/usage" });
+  await expect.element(heading(2)).not.toBeInTheDocument();
+  await app.router.navigate({ to: "/home" });
   await expect.element(heading(2)).toHaveAttribute("aria-expanded", "false");
   await heading(2).click();
   await expect.element(docs).toBeVisible();
@@ -198,6 +202,30 @@ it("moves between threads and back to Home from the keyboard", async () => {
   await vi.waitFor(() => expect(at()).toContain("login"));
   await pressNext();
   await vi.waitFor(() => expect(at()).toContain("billing"));
+  stop();
+});
+
+it("leaves its keys to a shortcut the user gave them, and arrows to the rest of the app", async () => {
+  using _environment = installFakeEnvironment([approval("login", 3)], {
+    keybindings: compileResolvedKeybindingsConfig([
+      { key: "ctrl+h", command: "sidebar.toggle", when: "terminalFocus" },
+    ]),
+  });
+  await page.viewport(1280, 860);
+  await using app = await openApp("/home");
+  const stop = startHome(appAtomRegistry, app.router);
+  const thread = main.getByRole("button", { name: /Thread login/ });
+  const row = page.getByRole("button", { name: "Home, 1 thread needs you" });
+
+  await expect.element(thread).toBeVisible();
+  await page.getByLabelText("Search threads", { exact: true }).click();
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(thread).not.toHaveFocus();
+  await row.click();
+  await userEvent.keyboard("{ArrowDown}{Enter}");
+  await vi.waitFor(() => expect(app.router.state.location.pathname).toContain("login"));
+  await userEvent.keyboard("{Control>}h{/Control}");
+  expect(app.router.state.location.pathname).toContain("login");
   stop();
 });
 

@@ -762,7 +762,11 @@ function OpenCommandPaletteDialog(props: {
   ): Promise<void> => {
     if (!projectOpen.isCurrent()) return;
     if (project !== null && (await moveDraftToAddedProject(project, projectOpen.pathname))) return;
-    if (router.latestLocation.pathname === projectOpen.pathname) {
+    const { pathname } = router.latestLocation;
+    // The first page leads on to Home as soon as the new project arrives.
+    const isStillHere =
+      pathname === projectOpen.pathname || (projectOpen.pathname === "/" && pathname === "/home");
+    if (isStillHere) {
       await openProjectNewThread(projectRef);
     }
   };

@@ -10,7 +10,7 @@ import {
   useSidebarMobile,
 } from "../components/ui/sidebar";
 import { cn } from "../lib/utils";
-import { hasUrgentAtom, waitingCountAtom } from "./homeState";
+import { HOME_ROW_ATTRIBUTE, hasUrgentAtom, waitingCountAtom } from "./homeState";
 
 export function HomeSidebarRow() {
   const gt = useGT();
@@ -24,6 +24,7 @@ export function HomeSidebarRow() {
     <SidebarMenu className="mt-1 pointer-coarse:mt-3">
       <SidebarMenuItem>
         <SidebarMenuButton
+          {...{ [HOME_ROW_ATTRIBUTE]: "" }}
           isActive={isOpen}
           aria-current={isOpen ? "page" : undefined}
           aria-label={
