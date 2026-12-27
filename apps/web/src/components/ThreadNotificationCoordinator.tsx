@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 
 import { getClientSettings, subscribeClientSettings } from "../hooks/useSettings";
+import { useNeedsYouCardStatus } from "../needsYouCard/needsYouCardSetting";
 import { resolveThreadOpenRoute } from "../lib/sideChatPane";
 import { isWindowsPlatform } from "../lib/utils";
 import { selectActiveRightPanelSurface, useRightPanelStore } from "../rightPanelStore";
@@ -342,6 +343,8 @@ export function startThreadNotifications(
       openToasts.set(toastKey, [...(openToasts.get(toastKey) ?? []), toastId]);
       return;
     }
+    // The "Needs you" card says the same thing with buttons to answer it.
+    if (kind === "input" && useNeedsYouCardStatus.getState().status === "on") return;
     if (
       !hasDesktopNotifications(mode) ||
       (document.visibilityState === "visible" && document.hasFocus()) ||

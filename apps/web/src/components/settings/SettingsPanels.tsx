@@ -94,6 +94,11 @@ import {
 } from "../chat/threadDetailsItems";
 import { isMacPlatform } from "../../lib/utils";
 import {
+  needsYouCardAvailable,
+  useNeedsYouCardEnabled,
+  useNeedsYouCardStatus,
+} from "../../needsYouCard/needsYouCardSetting";
+import {
   useEnvironmentProvidersIgnoringCheckedAt,
   useEnvironments,
   usePrimaryEnvironmentId,
@@ -874,6 +879,34 @@ function AutoSettleDaysInput({
   );
 }
 
+function NeedsYouCardSetting() {
+  const gt = useGT();
+  const setting = useSearchableSetting();
+  const [enabled, setEnabled] = useNeedsYouCardEnabled();
+  const failed = useNeedsYouCardStatus((state) => state.status === "failed");
+  return (
+    <SettingsRow
+      {...setting("needs-you-card")}
+      description={
+        <T>
+          Show what a thread needs at the top right of your screen while you use another app, with
+          buttons to answer it. Turning this off closes the card's helper program.
+        </T>
+      }
+      status={
+        enabled && failed ? (
+          <span role="status" className="text-warning-foreground">
+            <T>The card could not start. Turn this off and on to try again.</T>
+          </span>
+        ) : null
+      }
+      control={
+        <Switch checked={enabled} onCheckedChange={setEnabled} aria-label={gt`Needs you card`} />
+      }
+    />
+  );
+}
+
 export function GeneralSettingsPanel() {
   const gt = useGT();
   const m = useMessages();
@@ -921,6 +954,7 @@ export function GeneralSettingsPanel() {
             />
           }
         />
+        {needsYouCardAvailable ? <NeedsYouCardSetting /> : null}
         {isElectron ? (
           <SettingsRow
             {...setting("host-request-notifications")}
