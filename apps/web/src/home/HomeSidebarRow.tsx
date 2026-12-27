@@ -1,7 +1,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { useLocation, useNavigate } from "@tanstack/react-router";
 import { part, plural, T, useGT } from "gt-react";
-import { ListTodoIcon } from "lucide-react";
+import { HouseIcon } from "lucide-react";
 
 import {
   SidebarMenu,
@@ -10,13 +10,13 @@ import {
   useSidebarMobile,
 } from "../components/ui/sidebar";
 import { cn } from "../lib/utils";
-import { hasUrgentAtom, waitingCountAtom } from "./updatesState";
+import { hasUrgentAtom, waitingCountAtom } from "./homeState";
 
-export function UpdatesSidebarRow() {
+export function HomeSidebarRow() {
   const gt = useGT();
   const navigate = useNavigate();
   const { isMobile, setOpenMobile } = useSidebarMobile();
-  const isOpen = useLocation({ select: (location) => location.pathname === "/updates" });
+  const isOpen = useLocation({ select: (location) => location.pathname === "/home" });
   const count = useAtomValue(waitingCountAtom);
   const isUrgent = useAtomValue(hasUrgentAtom);
   return (
@@ -28,17 +28,17 @@ export function UpdatesSidebarRow() {
           aria-current={isOpen ? "page" : undefined}
           aria-label={
             count > 0
-              ? gt`${plural({ count }, { one: part`Updates, ${{ count }} thread needs you`, other: part`Updates, ${{ count }} threads need you` })}`
+              ? gt`${plural({ count }, { one: part`Home, ${{ count }} thread needs you`, other: part`Home, ${{ count }} threads need you` })}`
               : undefined
           }
           onClick={() => {
             if (isMobile) setOpenMobile(false);
-            void navigate({ to: "/updates" });
+            void navigate({ to: "/home" });
           }}
         >
-          <ListTodoIcon />
+          <HouseIcon />
           <span className="flex-1 truncate">
-            <T context="sidebar link to what is new in each open thread">Updates</T>
+            <T context="sidebar link to the page the app opens on">Home</T>
           </span>
           {count > 0 ? (
             <span

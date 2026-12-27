@@ -61,13 +61,14 @@ import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { NEXT_WAITING_SHORTCUT, openNextWaitingThread } from "../updates/updatesState";
+import { HOME_SHORTCUT, NEXT_WAITING_SHORTCUT, openNextWaitingThread } from "../home/homeState";
 import {
   AppWindowIcon,
   ArrowLeftIcon,
   BotIcon,
   BugIcon,
   ChartNoAxesColumnIcon,
+  HouseIcon,
   ListTodoIcon,
   GiftIcon,
   CheckIcon,
@@ -2135,12 +2136,15 @@ function OpenCommandPaletteDialog(props: {
   actionItems.push(
     {
       kind: "action",
-      value: "action:updates",
-      searchTerms: ["updates", "projects", "waiting", "needs you", "progress", "overview"],
-      title: gt`Open updates`,
-      icon: <ListTodoIcon className={ITEM_ICON_CLASS} />,
+      value: "action:home",
+      searchTerms: ["home", "updates", "working", "running", "agents", "finished", "overview"],
+      title: gt`Go to Home`,
+      titleTrailingContent: (
+        <span className="text-xs text-muted-foreground/70">{HOME_SHORTCUT}</span>
+      ),
+      icon: <HouseIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
-        await navigate({ to: "/updates" });
+        await navigate({ to: "/home" });
       },
     },
     {

@@ -1,0 +1,219 @@
+import type { EnvironmentThreadShell, ThreadStructure } from "@t3tools/client-runtime/state/models";
+import { presentThreadShell } from "@t3tools/client-runtime/state/models";
+import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
+import * as DateTime from "effect/DateTime";
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  currentTask,
+  headline,
+  homeThreads,
+  nextWaitingThread,
+  waitingThreads,
+} from "./home.logic";
+
+const NOW = Date.parse("2026-12-27T12:00:00.000Z");
+const time = (minutesAgo: number) => DateTime.makeUnsafe(NOW - minutesAgo * 60_000);
+const ENV = EnvironmentId.make("env");
+
+function thread(id: string, changes: Record<string, unknown> = {}): EnvironmentThreadShell {
+  const { run, ...shell } = changes;
+  const raw = {
+    id,
+    projectId: "shop",
+    title: `Thread ${id}`,
+    providerInstanceId: "codex",
+    modelSelection: { instanceId: "codex", model: "gpt-5.4" },
+    runtimeMode: "approval-required",
+    interactionMode: "default",
+    branch: null,
+    worktreePath: null,
+    activeProviderThreadId: null,
+    lineage: { rootThreadId: id, parentThreadId: null, relationshipToParent: null },
+    forkedFrom: null,
+    createdBy: "user",
+    creationSource: "web",
+    latestRunId: null,
+    activeRunId: null,
+    status: "idle",
+    pendingRuntimeRequest: null,
+    latestVisibleMessage: null,
+    latestUserMessageAt: null,
+    hasActionableProposedPlan: false,
+    pendingBackgroundTasks: [],
+    itemCount: 0,
+    visibleItemCount: 0,
+    createdAt: time(60),
+    updatedAt: time(5),
+    archivedAt: null,
+    settledOverride: null,
+    settledAt: null,
+    deletedAt: null,
+    ...shell,
+  };
+  const presented = presentThreadShell(ENV, raw as unknown as OrchestrationV2ThreadShell, null);
+  return run === undefined
+    ? presented
+    : { ...presented, runtime: null, ...(run as Partial<EnvironmentThreadShell>) };
+}
+const iso = (minutesAgo: number) => new Date(NOW - minutesAgo * 60_000).toISOString();
+const ended = (status: string, minutesAgo: number, visitedMinutesAgo: number) => ({
+  run: {
+    latestRun: { runId: "run", status, completedAt: iso(minutesAgo) },
+    lastVisitedAt: iso(visitedMinutesAgo),
+  },
+});
+const asks = (minutesAgo: number) => ({
+  latestRunId: "run",
+  activeRunId: "run",
+  status: "waiting",
+  pendingRuntimeRequest: { id: "request", kind: "command", createdAt: time(minutesAgo) },
+});
+
+describe("waitingThreads", () => {
+  it("puts stopped agents before errors, and errors before unread results", () => {
+    const waiting = waitingThreads(
+      [
+        thread("read", ended("completed", 5, 1)),
+        thread("done", ended("completed", 30, 40)),
+        thread("broke", ended("failed", 20, 40)),
+        thread("asks", asks(1)),
+        thread("settled", { ...ended("completed", 5, 40), settledOverride: "settled" }),
+      ],
+      NOW,
+    );
+    expect(waiting.map((item) => [item.thread.id, item.kind])).toEqual([
+      ["asks", "approval"],
+      ["broke", "failed"],
+      ["done", "finished"],
+    ]);
+  });
+});
+
+describe("a removed result", () => {
+  const key = (run: object, visited: number) =>
+    waitingThreads([thread("a", { run: { latestRun: run, lastVisitedAt: iso(visited) } })], NOW)[0]
+      ?.key;
+
+  it.each(["completed", "failed"])(
+    "keeps its name until it is visited or runs again: %s",
+    (status) => {
+      const run = { runId: "run", status, completedAt: iso(5) };
+      expect(key(run, 40)).toBe(key(run, 40));
+      expect(key(run, 40)).not.toBe(key({ ...run, runId: "next" }, 40));
+      // Opened, then marked unread again.
+      expect(key(run, 40)).not.toBe(key(run, 6));
+    },
+  );
+});
+
+describe("nextWaitingThread", () => {
+  const waiting = waitingThreads([thread("a", asks(2)), thread("b", asks(1))], NOW);
+  const [a, b] = waiting.map((item) => scopedThreadKey(item.threadRef));
+
+  it("goes through every waiting thread and round again", () => {
+    expect(nextWaitingThread(waiting, null)?.thread.id).toBe("a");
+    expect(nextWaitingThread(waiting, "other")?.thread.id).toBe("a");
+    expect(nextWaitingThread(waiting, a!)?.thread.id).toBe("b");
+    expect(nextWaitingThread(waiting, b!)?.thread.id).toBe("a");
+  });
+
+  it("has nowhere to go when only the open thread waits, or none do", () => {
+    expect(nextWaitingThread(waiting.slice(0, 1), a!)).toBeNull();
+    expect(nextWaitingThread([], null)).toBeNull();
+  });
+});
+
+describe("homeThreads", () => {
+  const busy = (id: string, minutesAgo: number) =>
+    thread(id, {
+      run: {
+        runtime: { status: "running" },
+        latestRun: { runId: "r", status: "running", startedAt: iso(minutesAgo), completedAt: null },
+      },
+    });
+
+  it("lists agents that need an answer, then the ones at work, and leaves idle threads out", () => {
+    const threads = [
+      thread("idle"),
+      thread("read", ended("completed", 5, 1)),
+      busy("early", 30),
+      busy("late", 2),
+      thread("asks", asks(1)),
+      thread("done", ended("completed", 30, 40)),
+      thread("broke", ended("failed", 20, 40)),
+      { ...busy("settled", 1), settledOverride: "settled" } as EnvironmentThreadShell,
+      {
+        ...busy("helper", 1),
+        lineage: {
+          rootThreadId: "early",
+          parentThreadId: "early",
+          relationshipToParent: "subagent",
+        },
+      } as EnvironmentThreadShell,
+    ];
+    const { active, ended: results } = homeThreads(threads, waitingThreads(threads, NOW), NOW);
+    expect(active.map((item) => [item.thread.id, item.waiting?.kind])).toEqual([
+      ["asks", "approval"],
+      ["late", undefined],
+      ["early", undefined],
+    ]);
+    expect(results.map((item) => item.thread.id)).toEqual(["broke", "done"]);
+  });
+});
+
+describe("currentTask", () => {
+  const structure = (statuses: ReadonlyArray<string>, runStatus = "running") =>
+    ({
+      runs: [{ id: "run", ordinal: 1, status: runStatus }],
+      plans: statuses.length
+        ? [
+            {
+              kind: "todo_list",
+              status: "active",
+              runId: "run",
+              steps: statuses.map((status, index) => ({
+                id: `${index}`,
+                text: `Step ${index}`,
+                status,
+              })),
+            },
+          ]
+        : [],
+      visibleTurnItems: [
+        {
+          item: { type: "user_message", createdBy: "user", text: "**Fix** the login page please" },
+        },
+        { item: { type: "user_message", createdBy: "agent", text: "A subagent has finished now" } },
+      ],
+    }) as unknown as ThreadStructure;
+
+  it("is the to-do step in progress", () => {
+    expect(currentTask(structure(["completed", "running", "pending"]))).toEqual({
+      text: "Step 1",
+      step: { number: 2, count: 3 },
+    });
+  });
+
+  it("is the user's last message without a step in progress", () => {
+    const asked = { text: "Fix the login page please", step: null };
+    expect(currentTask(structure([]))).toEqual(asked);
+    expect(currentTask(structure(["completed", "completed"]))).toEqual(asked);
+    // The list was left open by a run that has ended.
+    expect(currentTask(structure(["completed", "running"], "completed"))).toEqual(asked);
+    expect(currentTask(null)).toBeNull();
+  });
+});
+
+describe("headline", () => {
+  it.each([
+    ["Done.\nThe login page works again.", "The login page works again."],
+    ["What I changed today:\n• The login page works again.", "The login page works again."],
+    ["Done", "Done"],
+    ["", ""],
+  ])("finds the line that tells what happened in %j", (reply, expected) => {
+    expect(headline(reply)).toBe(expected);
+  });
+});

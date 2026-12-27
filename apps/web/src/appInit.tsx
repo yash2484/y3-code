@@ -28,7 +28,7 @@ import { startKeybindingsUpdateToasts } from "./components/KeybindingsUpdateToas
 import { startThreadNotifications } from "./components/ThreadNotificationCoordinator";
 import { startNeedsYouCard } from "./needsYouCard/NeedsYouCardCoordinator";
 import { needsYouCardAvailable } from "./needsYouCard/needsYouCardSetting";
-import { startUpdates } from "./updates/updatesState";
+import { startHome } from "./home/homeState";
 import { startGitHubStarPromptSync } from "./components/GitHubStarPrompt";
 import { startAgentOpenedPreviews } from "./components/preview/agentOpenedPreviews";
 import { startMainAppLocationTracking } from "./components/sidebar/mainAppLocation";
@@ -318,7 +318,7 @@ export function startAppServices(): AppRouter {
   startKeybindingsUpdateToasts();
   startThreadNotifications(appAtomRegistry, router);
   if (needsYouCardAvailable) startNeedsYouCard(appAtomRegistry, router);
-  startUpdates(appAtomRegistry, router);
+  startHome(appAtomRegistry, router);
   startHostEnvironmentLookup();
   appAtomRegistry.subscribe(primaryRelayTracingAllowedAtom, setServerRelayTelemetry, {
     immediate: true,

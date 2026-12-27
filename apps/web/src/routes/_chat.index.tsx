@@ -15,8 +15,8 @@ function ChatIndexRouteView() {
     if (!isReady) return null;
     if (environments.length === 0) return <HostedEmptyState />;
   }
-  // y3 Code opens on what is new in the open threads, not on an empty draft.
-  if (hasProjects) return <Navigate to="/updates" replace />;
+  // y3 Code opens on Home, not on an empty draft.
+  if (hasProjects) return <Navigate to="/home" replace />;
   // A pending environment cannot prove the workspace is empty.
   return bootstrapped ? <NoProjectsHero /> : null;
 }
