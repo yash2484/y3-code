@@ -26,6 +26,7 @@ import type { DraftId } from "../composerDraftStore";
 import { useLocalStorage } from "../hooks/useLocalStorage";
 import { cn } from "../lib/utils";
 import { lastReplyAtom } from "../needsYouCard/lastReply";
+import { plainReply } from "../needsYouCard/needsYouCard.logic";
 import { useProjects } from "../state/entities";
 import { environmentThreadDetails } from "../state/threads";
 import {
@@ -323,7 +324,7 @@ function EndedRow(props: {
   const result = isFinished
     ? headline(reply ?? "")
     : kind === "failed"
-      ? (thread.source.lastError ?? "")
+      ? plainReply(thread.source.lastError ?? "")
       : "";
   return (
     <li className={cn("group/ended relative", ROW)}>

@@ -6,6 +6,7 @@ import {
 import { part, plural, useGT } from "gt-react";
 
 import { useClientSettings } from "../hooks/useSettings";
+import { cn } from "../lib/utils";
 import { useBackground } from "../pixels/backgroundSetting";
 import { PixelBackdrop } from "../pixels/PixelBackdrop";
 import { useAllEnvironmentShellsBootstrapped, useProjects } from "../state/entities";
@@ -53,7 +54,11 @@ export function HomeBackdrop() {
       style={style}
       place="home"
       tone={tone}
-      className="absolute inset-x-0 top-0 -z-1 h-120"
+      // Drawn for the least space above the headline, so it moves down with the rest.
+      className={cn(
+        "absolute inset-x-0 -z-1 h-120",
+        style === "horizon" ? "top-0" : "top-[calc(var(--home-top)-3.5rem)]",
+      )}
     />
   );
 }

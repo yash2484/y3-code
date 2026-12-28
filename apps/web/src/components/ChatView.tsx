@@ -4468,7 +4468,7 @@ export default function ChatView(props: ChatViewProps) {
                 // Only Home scrolls, so only there does this reserve anything.
                 "scrollbar-gutter-both",
                 isHome
-                  ? "absolute inset-0 isolate z-20 flex flex-col overflow-y-auto overflow-x-clip pb-6 [--glass-opacity:92%] before:basis-14 *:shrink-0 [@media(max-height:34rem)]:before:basis-4"
+                  ? "absolute inset-0 isolate z-20 flex flex-col overflow-y-auto overflow-x-clip pb-6 [--glass-opacity:92%] [--home-top:max(3.5rem,14dvh)] before:shrink-0 before:basis-(--home-top) *:shrink-0"
                   : isDraftHeroState
                     ? "pointer-events-none absolute inset-0 z-20 flex flex-col before:basis-[max(0px,calc(50%-5rem))] *:shrink-0 [@media(max-height:34rem)]:before:basis-[max(0px,calc(100%-12rem))]"
                     : "pointer-events-none absolute inset-x-0 bottom-0 z-20 pt-1.5 sm:pt-2",
