@@ -7,6 +7,7 @@ import {
 } from "@t3tools/shared/usageFormat";
 import { Link } from "@tanstack/react-router";
 import { T, useGT, useLocale } from "gt-react";
+import { useState } from "react";
 
 import { ProviderInstanceIcon } from "../components/chat/ProviderInstanceIcon";
 import { openUsageLimits } from "../components/chat/ThreadDetailsUsage";
@@ -27,7 +28,11 @@ export function HomeUsage() {
     useAtomValue(environmentPresentations.presentationsWithProvidersAtom),
     now,
   );
-  const { shown } = useUsage(makeWindow(DAYS, new Date(now)));
+  const latest = makeWindow(DAYS, new Date(now));
+  // useUsage compares windows by identity, so the same days must stay the same object.
+  const [window, setWindow] = useState(latest);
+  if (latest.untilDay !== window.untilDay) setWindow(latest);
+  const { shown } = useUsage(window);
   const byDay = new Map(shown?.merged.daily.map((day) => [day.day, day.totalTokens]));
   const days = (
     shown === null ? [] : enumerateDays(shown.window.sinceDay, shown.window.untilDay)

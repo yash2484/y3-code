@@ -15,7 +15,7 @@ import * as Schema from "effect/Schema";
 import * as Atom from "effect/reactivity/Atom";
 import { msg, part, plural, T, useGT, useMessages } from "gt-react";
 import { CheckIcon, ChevronRightIcon, FolderCodeIcon, XIcon } from "lucide-react";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useLayoutEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 
 import { AgentElapsed } from "../components/chat/AgentElapsed";
@@ -75,7 +75,7 @@ export function HomePanels({ draftId }: { readonly draftId: DraftId }) {
   const { active, ended } = useAtomValue(homeThreadsAtom);
   const gt = useGT();
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the sidebar and the Home shortcut, which run outside this page, that Home is on screen
-  useEffect(() => showHomeOn(draftId), [draftId]);
+  useLayoutEffect(() => showHomeOn(draftId), [draftId]);
   return (
     <div data-home className="@container flex flex-col gap-3.5">
       {active.length > 0 ? (

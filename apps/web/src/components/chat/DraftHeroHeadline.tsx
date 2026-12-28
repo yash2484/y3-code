@@ -250,6 +250,14 @@ export function DraftHeroHeadline({
     );
   }
 
+  const inGroup =
+    groupName === null || !sendsToGroup ? null : (
+      <p className="mt-2 flex max-w-full items-center justify-center gap-1.5 text-muted-foreground text-sm">
+        <ListTreeIcon aria-hidden className="size-4 shrink-0" />
+        <span className="min-w-0 truncate">{gt`In group ${{ name: groupName }}`}</span>
+      </p>
+    );
+
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col items-center">
       {heading !== undefined ? (
@@ -266,6 +274,7 @@ export function DraftHeroHeadline({
             )}
             {orStartWithoutProject}
           </p>
+          {inGroup}
         </div>
       ) : hasResolvedProject && !isScratchDraft ? (
         <DraftHeroProjectHeading projectName={resolvedProjectTitle ?? gt`Choose a project`}>
@@ -289,12 +298,7 @@ export function DraftHeroHeadline({
           {isScratchDraft ? projectSelector : orStartWithoutProject}
         </p>
       )}
-      {groupName === null || !sendsToGroup ? null : (
-        <p className="mt-2 flex max-w-full items-center justify-center gap-1.5 text-muted-foreground text-sm">
-          <ListTreeIcon aria-hidden className="size-4 shrink-0" />
-          <span className="min-w-0 truncate">{gt`In group ${{ name: groupName }}`}</span>
-        </p>
-      )}
+      {heading === undefined ? inGroup : null}
     </div>
   );
 }
