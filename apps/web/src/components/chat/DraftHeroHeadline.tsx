@@ -253,7 +253,8 @@ export function DraftHeroHeadline({
   return (
     <div className="mx-auto flex w-full max-w-5xl flex-col items-center">
       {heading !== undefined ? (
-        <>
+        // Clears the pixels from behind the text, however many lines it takes.
+        <div className="relative flex max-w-full flex-col items-center before:absolute before:-inset-x-6 before:-inset-y-3 before:-z-1 before:rounded-full before:bg-background/90 before:blur-lg">
           {heading}
           <p className="mt-3 flex max-w-full flex-wrap items-baseline justify-center gap-x-1.5 text-muted-foreground text-sm">
             {isScratchDraft ? (
@@ -265,7 +266,7 @@ export function DraftHeroHeadline({
             )}
             {orStartWithoutProject}
           </p>
-        </>
+        </div>
       ) : hasResolvedProject && !isScratchDraft ? (
         <DraftHeroProjectHeading projectName={resolvedProjectTitle ?? gt`Choose a project`}>
           {projectSelector}

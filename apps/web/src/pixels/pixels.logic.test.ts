@@ -3,7 +3,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { isLit, type PixelStyle, strengthAt, threshold } from "./pixels.logic";
 
 const HOME = { width: 1200, height: 480, center: 190 };
-const CHAT = { width: 1200, height: 256, center: 256 };
+const CHAT = { width: 1200, height: 136, center: 136 };
 
 describe("strengthAt", () => {
   it.each<PixelStyle>(["glow", "dots"])("fades %s out before the edges of its area", (style) => {

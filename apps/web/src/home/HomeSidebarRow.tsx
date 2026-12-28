@@ -10,14 +10,21 @@ import {
   useSidebarMobile,
 } from "../components/ui/sidebar";
 import { cn } from "../lib/utils";
-import { HOME_ROW_ATTRIBUTE, hasUrgentAtom, openHome, waitingCountAtom } from "./homeState";
+import {
+  HOME_ROW_ATTRIBUTE,
+  hasUrgentAtom,
+  openHome,
+  shownHomeDraftAtom,
+  waitingCountAtom,
+} from "./homeState";
 
 export function HomeSidebarRow() {
   const gt = useGT();
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
+  const shownDraftId = useAtomValue(shownHomeDraftAtom);
   const isOpen = useLocation({
-    select: ({ pathname }) => pathname === "/" || pathname.startsWith("/draft/"),
+    select: ({ pathname }) => pathname === "/" || pathname === `/draft/${shownDraftId}`,
   });
   const count = useAtomValue(waitingCountAtom);
   const isUrgent = useAtomValue(hasUrgentAtom);

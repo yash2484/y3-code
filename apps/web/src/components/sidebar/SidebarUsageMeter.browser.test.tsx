@@ -95,6 +95,21 @@ describe("UsageMeter", () => {
     expect(top("5% left")).toBeGreaterThan(top("83% left"));
   });
 
+  it("shows every bar of two providers without scrolling", async () => {
+    await page.viewport(1280, 800);
+    const codex = {
+      ...claude(limits(40, 60)),
+      instanceId: ProviderInstanceId.make("codex"),
+      driver: ProviderDriverKind.make("codex"),
+    };
+    await using screen = await renderMeter([claude(limits(17, 95)), codex]);
+
+    const meter = screen.getByRole("link", { name: /^Usage limits/ });
+    await expect.element(meter.getByText("60% left")).toBeVisible();
+    await expect.element(meter.getByText("5% left", { exact: true })).toBeVisible();
+    expect(meter.element().scrollHeight).toBeLessThanOrEqual(meter.element().clientHeight);
+  });
+
   it("warns by what is left, not by pace alone", async () => {
     await using screen = await renderMeter([claude(limits(17, 85))]);
     // 17% used in the window's first 10% is ahead of pace, yet far from running out.

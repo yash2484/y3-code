@@ -2810,8 +2810,12 @@ export default function ChatView(props: ChatViewProps) {
     const stack = composerOverlayElement?.querySelector<HTMLElement>(
       '[data-chat-composer-stack="true"]',
     );
+    // Home's headline is part of that stack, yet scrolls away, so only the composer counts there.
+    const heroComposer = isHome ? draftHeroComposerAnchorRef.current : stack;
     const expandedComposerHeight =
-      isDraftHeroState && stack ? Math.ceil(stack.getBoundingClientRect().height) : nextHeight;
+      isDraftHeroState && heroComposer
+        ? Math.ceil(heroComposer.getBoundingClientRect().height)
+        : nextHeight;
     const mobileCollapsed = Boolean(
       stack?.querySelector('[data-chat-composer-mobile-collapsed="true"]'),
     );
@@ -4321,7 +4325,7 @@ export default function ChatView(props: ChatViewProps) {
               }}
               className="relative flex min-h-0 flex-1 flex-col bg-background"
             >
-              {isHome || embedded ? null : <ChatBackdrop />}
+              {isHome || embedded ? null : <ChatBackdrop height={composerTimelineInset} />}
               <ThreadWorkspaceMutationIdProvider workspace={threadWorkspace}>
                 <ThreadTimeline
                   turnNavigationRef={turnNavigationRef}

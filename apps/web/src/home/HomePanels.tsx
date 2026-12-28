@@ -43,9 +43,9 @@ import {
   HOME_THREAD_ATTRIBUTE,
   homeThreadsAtom,
   openThread,
-  rememberHomeDraft,
   removeFromHome,
   restoreToHome,
+  showHomeOn,
 } from "./homeState";
 import { progressNoteAtom } from "./progressNote";
 
@@ -74,8 +74,8 @@ const ROW = "border-foreground/8 not-first:border-t hover:bg-foreground/4";
 export function HomePanels({ draftId }: { readonly draftId: DraftId }) {
   const { active, ended } = useAtomValue(homeThreadsAtom);
   const gt = useGT();
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the Home shortcut, which runs outside React, which draft was on screen
-  useEffect(() => rememberHomeDraft(draftId), [draftId]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- tells the sidebar and the Home shortcut, which run outside this page, that Home is on screen
+  useEffect(() => showHomeOn(draftId), [draftId]);
   return (
     <div data-home className="@container flex flex-col gap-3.5">
       {active.length > 0 ? (
@@ -118,7 +118,7 @@ function ActiveRow({ item, loaded }: { readonly item: ActiveThread; readonly loa
   );
   const ask =
     requests?.approvals[0]?.detail ?? requests?.userInputs[0]?.questions[0]?.question ?? null;
-  const since = waiting ? new Date(waiting.at).toISOString() : startedAt(thread);
+  const since = startedAt(thread);
   return (
     <li className={ROW}>
       <button

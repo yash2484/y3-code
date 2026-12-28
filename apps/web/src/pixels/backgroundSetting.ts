@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { useLocalStorage } from "../hooks/useLocalStorage";
+import { useLocalStorage, writeLocalStorageValue } from "../hooks/useLocalStorage";
 import type { PixelStyle } from "./pixels.logic";
 
 export type BackgroundPage = "home" | "chat";
@@ -25,7 +25,11 @@ const DEFAULTS: Record<BackgroundPage, Background> = {
 
 /** A page's background, or null when it has none. Turning it off keeps the style for next time. */
 export function useBackground(page: BackgroundPage) {
-  const [saved, save] = useLocalStorage(STORAGE_KEYS[page], DEFAULTS[page], Background);
+  const [saved] = useLocalStorage(STORAGE_KEYS[page], DEFAULTS[page], Background);
+  const save = (value: Background) =>
+    writeLocalStorageValue(STORAGE_KEYS[page], value, DEFAULTS[page], Background, {
+      keepRejected: true,
+    });
   return {
     style: saved.isShown ? saved.style : null,
     setStyle: (style: PixelStyle | null) =>

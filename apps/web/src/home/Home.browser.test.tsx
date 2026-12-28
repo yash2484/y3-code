@@ -1,21 +1,35 @@
-import { NodeId, RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
-import type {
-  OrchestrationV2RuntimeRequest,
-  OrchestrationV2TurnItem,
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import { NodeId, RuntimeRequestId, ThreadId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import {
+  ORCHESTRATION_V2_WS_METHODS,
+  type OrchestrationV2RuntimeRequest,
+  type OrchestrationV2TurnItem,
 } from "@t3tools/contracts/orchestrationV2";
+import { WS_METHODS } from "@t3tools/contracts/rpc";
+import {
+  USAGE_CONTRACT_VERSION,
+  type UsageSummary,
+  type UsageSummaryInput,
+} from "@t3tools/contracts/usage";
 import { compileResolvedKeybindingsConfig } from "@t3tools/shared/keybindings";
 import type * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import * as Effect from "effect/Effect";
 import { page, userEvent } from "vite-plus/test/browser";
 import { expect, it, vi } from "vite-plus/test";
 
+import "~/index.css";
 import "~/components/ChatView";
+import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
+  answerRpc,
+  CLAUDE_PROVIDER,
   ENVIRONMENT_ID,
   type FakeDriver,
   type FakeThread,
   installFakeEnvironment,
+  PROJECT_ID,
   threadWithHistory,
 } from "../../test/fakeEnvironment";
 import { openApp } from "../../test/openApp";
@@ -119,6 +133,87 @@ function unread(name: string): FakeThread {
 }
 
 const main = page.getByRole("main");
+const backdrops = () => [...main.element().querySelectorAll<HTMLCanvasElement>("canvas.absolute")];
+
+// First, since the others leave their usage request unanswered, and the app goes on waiting for it.
+it("shows what is left of the limits and the tokens used each day", async () => {
+  const resetsAt = "2099-01-01T00:00:00.000Z";
+  const limit = (id: string, label: string, usedPercent: number) => ({
+    id,
+    kind: id,
+    label,
+    usedPercent,
+    windowDurationMins: 300,
+    resetsAt,
+  });
+  using _environment = installFakeEnvironment([], {
+    providers: [
+      {
+        ...CLAUDE_PROVIDER,
+        usageLimits: {
+          checkedAt: "2026-03-17T20:00:00.000Z",
+          windows: [limit("session", "Session", 38), limit("weekly", "Weekly", 97)],
+        },
+      },
+    ],
+  });
+  using _usage = answerRpc(WS_METHODS.serverGetUsageSummary, (input: UsageSummaryInput) =>
+    Effect.succeed({
+      contractVersion: USAGE_CONTRACT_VERSION,
+      readAt: "2026-03-17T20:00:00.000Z",
+      timeZone: input.timeZone,
+      sinceDay: input.sinceDay,
+      untilDay: input.untilDay,
+      buckets: [
+        {
+          day: input.untilDay,
+          provider: "claude",
+          model: "claude-opus-5-6",
+          totals: {
+            uncachedInputTokens: 1_000_000,
+            cachedInputTokens: 0,
+            cacheCreationTokens: 0,
+            outputTokens: 230_000,
+            reasoningTokens: 0,
+          },
+          costUsd: 0,
+          cacheSavingsUsd: 0,
+          costSource: "modelPriced",
+          records: 1,
+          unpricedRecords: 0,
+          sessions: 1,
+        },
+      ],
+      sources: [
+        {
+          fingerprint: {
+            hostId: "host",
+            provider: "claude",
+            resolvedHomePath: "/home",
+            volumeId: "1",
+          },
+          status: "ok",
+          scannedFiles: 1,
+          skippedFiles: 0,
+          malformedRecords: 0,
+          distinctSessions: 1,
+          message: null,
+        },
+      ],
+      pricing: { status: "fresh", source: "test", fetchedAt: null, knownModels: 1 },
+      scanDurationMs: 1,
+    } satisfies UsageSummary),
+  );
+  await page.viewport(1280, 860);
+  await using app = await openApp("/");
+
+  await expect.element(main.getByText("62% left")).toBeVisible();
+  await expect.element(main.getByText("3% left")).toHaveClass("text-error-foreground");
+  await expect.element(main.getByText("Tokens, 14 days")).toBeVisible();
+  await expect.element(main.getByText("Today 1.23M")).toBeVisible();
+  await main.getByRole("link", { name: "Usage" }).click();
+  await vi.waitFor(() => expect(app.router.state.location.pathname).toBe("/usage"));
+});
 
 it("shows what agents work on and need, and not idle threads", async () => {
   using _environment = installFakeEnvironment([
@@ -136,6 +231,7 @@ it("shows what agents work on and need, and not idle threads", async () => {
   await expect.element(main.getByText(/question/)).not.toBeInTheDocument();
   await expect.element(main.getByText("Needs approval: git push origin login")).toBeVisible();
   await expect.element(main.getByText("Thread idle")).not.toBeInTheDocument();
+  expect(backdrops()[0]).toHaveClass("text-warning");
 
   await expect.element(main.getByText("Reviewer progress")).not.toBeVisible();
   await main.getByRole("button", { name: "1 subagent working" }).click();
@@ -281,16 +377,86 @@ it("turns Home's background off and on, and keeps the chat's apart", async () =>
   const toggle = main.getByRole("button", { name: "Pixel background" });
 
   await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+  expect(backdrops()).toHaveLength(1);
   await toggle.click();
   await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
+  expect(backdrops()).toHaveLength(0);
   await app.router.navigate({
     to: "/$environmentId/$threadId",
     params: { environmentId: ENVIRONMENT_ID, threadId: "docs" },
   });
   await expect.element(main.getByText(/Answer 0 for docs/)).toBeVisible();
   await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+  // It ends where the message box does, so never behind the messages.
+  const composer = main.element().querySelector('[data-chat-composer-overlay="true"]')!;
+  await vi.waitFor(() =>
+    expect(
+      Math.abs(backdrops()[0]!.getBoundingClientRect().top - composer.getBoundingClientRect().top),
+    ).toBeLessThanOrEqual(1),
+  );
   await app.router.navigate({ to: "/" });
   await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
   await toggle.click();
   await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+});
+
+it("turns the background off for this session when the browser cannot store the choice", async () => {
+  using _environment = installFakeEnvironment([]);
+  localStorage.removeItem("t3code:home-background:v1");
+  await page.viewport(1280, 860);
+  await using _app = await openApp("/");
+  const toggle = main.getByRole("button", { name: "Pixel background" });
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+
+  const setItem = Storage.prototype.setItem;
+  using _full = vi.spyOn(Storage.prototype, "setItem").mockImplementation(function (
+    this: Storage,
+    key,
+    value,
+  ) {
+    if (key === "t3code:home-background:v1") throw new DOMException("Full", "QuotaExceededError");
+    setItem.call(this, key, value);
+  });
+  await toggle.click();
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+});
+
+it("leads out of a new thread's page while its worktree is set up", async () => {
+  using _environment = installFakeEnvironment([]);
+  using _refs = answerRpc(WS_METHODS.vcsListRefs, () =>
+    Effect.succeed({
+      refs: [],
+      isRepo: true,
+      hasPrimaryRemote: false,
+      nextCursor: null,
+      totalCount: 0,
+    }),
+  );
+  using _layoutCommands = answerRpc(WS_METHODS.workspaceLayoutCommands, () =>
+    Effect.succeed({ commands: [] }),
+  );
+  using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, () => Effect.never);
+  const draftId = DraftId.make("draft-home-setup");
+  useComposerDraftStore
+    .getState()
+    .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId, {
+      threadId: ThreadId.make("thread-home-setup"),
+      envMode: "worktree",
+      workspaceExplicit: true,
+    });
+  await page.viewport(1280, 860);
+  await using app = await openApp(`/draft/${draftId}`);
+  const row = page.getByRole("button", { name: "Home", exact: true });
+  await expect.element(row).toHaveAttribute("aria-current", "page");
+  await main.getByRole("textbox").first().click();
+  await userEvent.keyboard("Fix the footer{Enter}");
+  await expect.element(page.getByRole("region", { name: "Worktree setup" })).toBeVisible();
+  await expect.element(row).not.toHaveAttribute("aria-current");
+
+  await row.click();
+  await expect.element(main.getByRole("heading", { name: "Nothing running" })).toBeVisible();
+  await expect.element(row).toHaveAttribute("aria-current", "page");
+  expect(app.router.state.location.pathname).not.toContain(draftId);
 });

@@ -27,13 +27,11 @@ export function HomeUsage() {
     useAtomValue(environmentPresentations.presentationsWithProvidersAtom),
     now,
   );
-  const window = makeWindow(DAYS, new Date(now));
-  const { merged } = useUsage(window);
-  const byDay = new Map(merged.daily.map((day) => [day.day, day.totalTokens]));
-  const days = enumerateDays(window.sinceDay, window.untilDay).map((day) => ({
-    day,
-    tokens: byDay.get(day) ?? 0,
-  }));
+  const { shown } = useUsage(makeWindow(DAYS, new Date(now)));
+  const byDay = new Map(shown?.merged.daily.map((day) => [day.day, day.totalTokens]));
+  const days = (
+    shown === null ? [] : enumerateDays(shown.window.sinceDay, shown.window.untilDay)
+  ).map((day) => ({ day, tokens: byDay.get(day) ?? 0 }));
   const hasTokens = days.some(({ tokens }) => tokens > 0);
   if (pools.length === 0 && !hasTokens) return null;
   return (

@@ -8,6 +8,8 @@ import * as Schema from "effect/Schema";
 import { mSource, msg } from "gt-react";
 
 import { isCommandPaletteOpen } from "../commandPaletteBus";
+import { hasPendingKeys } from "../components/chat/pendingKeys";
+import { countPreparingComposerImages } from "../components/chat/preparingComposerImages";
 import { toastManager } from "../components/ui/toast";
 import {
   readLocalStorageValue,
@@ -23,6 +25,7 @@ import { shortcutConflictKey } from "../keybindings";
 import { resolveThreadOpenRoute } from "../lib/sideChatPane";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
+import { appAtomRegistry } from "../rpc/atomRegistry";
 import { blockConfirmationShortcut } from "../shortcuts/dispatcher";
 import { readThreadShell } from "../state/entities";
 import { primaryServerKeybindingsAtom } from "../state/server";
@@ -117,21 +120,39 @@ const openDraftId = (router: AnyRouter) => {
 
 // The new thread Home last showed, so text left in its message box is there on the way back.
 let lastDraftId: DraftId | null = null;
-export const rememberHomeDraft = (draftId: DraftId) => {
+
+/** The draft whose page shows Home. A draft's page does not while its worktree is set up. */
+export const shownHomeDraftAtom = Atom.make<DraftId | null>(null).pipe(
+  Atom.keepAlive,
+  Atom.withLabel("web-home-shown-draft"),
+);
+
+/** Reports Home as shown on a draft's page, until the returned function runs. */
+export function showHomeOn(draftId: DraftId) {
   lastDraftId = draftId;
-};
+  appAtomRegistry.set(shownHomeDraftAtom, draftId);
+  return () =>
+    appAtomRegistry.update(shownHomeDraftAtom, (shown) => (shown === draftId ? null : shown));
+}
+
+const hasUnsentContent = (draftId: DraftId) =>
+  composerDraftHasUserContent(useComposerDraftStore.getState().getComposerDraft(draftId)) ||
+  countPreparingComposerImages(draftId) > 0 ||
+  hasPendingKeys(draftId);
 
 /** Home is the page of a new thread, so one that is open already stays. */
 export function openHome(router: AnyRouter) {
-  if (openDraftId(router) !== null) return;
-  const { getComposerDraft, getDraftSession } = useComposerDraftStore.getState();
-  const draft = lastDraftId === null ? null : getDraftSession(lastDraftId);
+  const openId = openDraftId(router);
+  if (openId !== null && openId === appAtomRegistry.get(shownHomeDraftAtom)) return;
+  const draft =
+    lastDraftId === null ? null : useComposerDraftStore.getState().getDraftSession(lastDraftId);
   if (
     lastDraftId !== null &&
+    lastDraftId !== openId &&
     draft !== null &&
     draft.promotedTo == null &&
     readThreadShell(draft) === null &&
-    composerDraftHasUserContent(getComposerDraft(lastDraftId))
+    hasUnsentContent(lastDraftId)
   ) {
     void router.navigate({ to: "/draft/$draftId", params: { draftId: lastDraftId } });
   } else {

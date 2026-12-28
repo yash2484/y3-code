@@ -63,15 +63,16 @@ export function HomeBackdrop() {
   );
 }
 
-/** Behind a chat's message box, ending before the messages above it. */
-export function ChatBackdrop() {
+/** Behind a chat's message box, as high as the box, so it ends before the messages above it. */
+export function ChatBackdrop({ height }: { readonly height: number }) {
   const { style } = useBackground("chat");
   return style === null ? null : (
     <PixelBackdrop
       style={style}
       place="chat"
       tone="working"
-      className="absolute inset-x-0 bottom-0 h-52"
+      className="absolute inset-x-0 bottom-0"
+      height={height}
     />
   );
 }

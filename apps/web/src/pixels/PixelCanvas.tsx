@@ -78,6 +78,8 @@ function paint(
 /** A still drawing made of square cells, in the element's text color. */
 export function PixelCanvas(props: {
   readonly className: string;
+  /** In CSS pixels, when the class does not set it. */
+  readonly height?: number;
   readonly cellSize: number;
   /** Leaves a thin line between the cells. */
   readonly hasGaps?: boolean;
@@ -104,6 +106,11 @@ export function PixelCanvas(props: {
     };
   }, [cellSize, hasGaps, painter]);
   return (
-    <canvas ref={ref} aria-hidden className={cn("pointer-events-none block", props.className)} />
+    <canvas
+      ref={ref}
+      aria-hidden
+      className={cn("pointer-events-none block", props.className)}
+      style={props.height === undefined ? undefined : { height: props.height }}
+    />
   );
 }

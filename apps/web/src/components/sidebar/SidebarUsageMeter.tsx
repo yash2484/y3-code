@@ -185,7 +185,7 @@ export function UsageMeter({
           to="/usage"
           data-sidebar-usage-meter=""
           aria-label={[gt`Usage limits`, ...spoken].join(". ")}
-          className="flex max-h-48 flex-col gap-2.5 overflow-y-auto rounded-md px-2 py-2 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
+          className="flex max-h-64 flex-col gap-2.5 [@media(max-height:34rem)]:max-h-48 overflow-y-auto rounded-md px-2 py-2 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
           onClick={() => {
             openUsageLimits();
             if (isMobile) setOpenMobile(false);
