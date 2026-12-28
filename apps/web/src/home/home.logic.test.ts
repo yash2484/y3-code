@@ -1,4 +1,4 @@
-import type { EnvironmentThreadShell, ThreadStructure } from "@t3tools/client-runtime/state/models";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
@@ -7,12 +7,13 @@ import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
 import {
-  currentTask,
   headline,
+  homeStatus,
   homeThreads,
   isDisconnected,
   nextWaitingThread,
   readRemovals,
+  shortNote,
   waitingThreads,
 } from "./home.logic";
 
@@ -203,46 +204,40 @@ it("keeps an agent at work on Home while its environment reconnects", () => {
   expect(homeThreads([lost], [], NOW).active).toHaveLength(1);
 });
 
-describe("currentTask", () => {
-  const structure = (statuses: ReadonlyArray<string>, runStatus = "running") =>
-    ({
-      runs: [{ id: "run", ordinal: 1, status: runStatus }],
-      plans: statuses.length
-        ? [
-            {
-              kind: "todo_list",
-              status: "active",
-              runId: "run",
-              steps: statuses.map((status, index) => ({
-                id: `${index}`,
-                text: `Step ${index}`,
-                status,
-              })),
-            },
-          ]
-        : [],
-      visibleTurnItems: [
-        {
-          item: { type: "user_message", createdBy: "user", text: "**Fix** the login page please" },
-        },
-        { item: { type: "user_message", createdBy: "agent", text: "A subagent has finished now" } },
-      ],
-    }) as unknown as ThreadStructure;
-
-  it("is the to-do step in progress", () => {
-    expect(currentTask(structure(["completed", "running", "pending"]))).toEqual({
-      text: "Step 1",
-      step: { number: 2, count: 3 },
+describe("homeStatus", () => {
+  it("names the one thread that needs the user, and counts the rest", () => {
+    const working = { thread: thread("a"), waiting: null };
+    const asking = (id: string) => {
+      const [waiting] = waitingThreads([thread(id, asks(1))], NOW);
+      return { thread: waiting!.thread, waiting: waiting! };
+    };
+    expect(homeStatus([])).toEqual({ tone: "quiet", count: 0, only: null });
+    expect(homeStatus([working, working])).toEqual({ tone: "working", count: 2, only: null });
+    expect(homeStatus([asking("b"), working])).toMatchObject({
+      tone: "waiting",
+      count: 1,
+      only: { id: "b" },
     });
+    expect(homeStatus([asking("b"), asking("c")])).toMatchObject({ count: 2, only: null });
+  });
+});
+
+describe("shortNote", () => {
+  it("keeps a short message whole, without its Markdown", () => {
+    expect(shortNote("Both **pass**.\n\nNext: the `speed` limits.")).toBe(
+      "Both pass. Next: the speed limits.",
+    );
+    expect(shortNote("- Reading the routes\n- Fixing `src/app.ts`")).toBe(
+      "Reading the routes. Fixing src/app.ts",
+    );
+    expect(shortNote("")).toBe("");
   });
 
-  it("is the user's last message without a step in progress", () => {
-    const asked = { text: "Fix the login page please", step: null };
-    expect(currentTask(structure([]))).toEqual(asked);
-    expect(currentTask(structure(["completed", "completed"]))).toEqual(asked);
-    // The list was left open by a run that has ended.
-    expect(currentTask(structure(["completed", "running"], "completed"))).toEqual(asked);
-    expect(currentTask(null)).toBeNull();
+  it("keeps the end of a long message, which says what comes next", () => {
+    const found = "The reviewer found that the camera slows down on older phones when it rains.";
+    const next = "I'm making the rain lighter there, then I'll run the checks again.";
+    const note = shortNote(`${found} ${found} ${found} ${next}`);
+    expect(note).toBe(`${found} ${next}`);
   });
 });
 

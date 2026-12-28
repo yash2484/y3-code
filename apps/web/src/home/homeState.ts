@@ -14,11 +14,17 @@ import {
   subscribeLocalStorageKey,
   writeLocalStorageValue,
 } from "../hooks/useLocalStorage";
+import {
+  type DraftId,
+  composerDraftHasUserContent,
+  useComposerDraftStore,
+} from "../composerDraftStore";
 import { shortcutConflictKey } from "../keybindings";
 import { resolveThreadOpenRoute } from "../lib/sideChatPane";
 import { isTerminalFocused } from "../lib/terminalFocus";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { blockConfirmationShortcut } from "../shortcuts/dispatcher";
+import { readThreadShell } from "../state/entities";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { environmentThreadShells } from "../state/threads";
 import { revealThreadPopout } from "../threadPopoutStore";
@@ -104,6 +110,35 @@ export function openThread(router: AnyRouter, threadRef: ScopedThreadRef) {
   });
 }
 
+const openDraftId = (router: AnyRouter) => {
+  const route = resolveThreadRouteTarget(router.state.matches.at(-1)?.params ?? {});
+  return route?.kind === "draft" ? route.draftId : null;
+};
+
+// The new thread Home last showed, so text left in its message box is there on the way back.
+let lastDraftId: DraftId | null = null;
+export const rememberHomeDraft = (draftId: DraftId) => {
+  lastDraftId = draftId;
+};
+
+/** Home is the page of a new thread, so one that is open already stays. */
+export function openHome(router: AnyRouter) {
+  if (openDraftId(router) !== null) return;
+  const { getComposerDraft, getDraftSession } = useComposerDraftStore.getState();
+  const draft = lastDraftId === null ? null : getDraftSession(lastDraftId);
+  if (
+    lastDraftId !== null &&
+    draft !== null &&
+    draft.promotedTo == null &&
+    readThreadShell(draft) === null &&
+    composerDraftHasUserContent(getComposerDraft(lastDraftId))
+  ) {
+    void router.navigate({ to: "/draft/$draftId", params: { draftId: lastDraftId } });
+  } else {
+    void router.navigate({ to: "/" });
+  }
+}
+
 // Opening a result takes it off the list, so its place there is kept to go on from.
 let lastOpened: WaitingThread | null = null;
 
@@ -138,25 +173,31 @@ export const HOME_ROW_ATTRIBUTE = "data-home-row";
 /** Marks a thread's button on Home, for the arrow keys. */
 export const HOME_THREAD_ATTRIBUTE = "data-home-thread";
 
-/** Moves focus to the next or previous thread on Home. False when the key is not Home's to take. */
+/**
+ * Moves focus to the next or previous thread on Home, or from the first one back to the message
+ * box. False when the key is not Home's to take.
+ */
 function moveOnHome(step: 1 | -1): boolean {
   const buttons = [...document.querySelectorAll<HTMLElement>(`[${HOME_THREAD_ATTRIBUTE}]`)];
+  const page = buttons[0]?.closest('[data-chat-composer-overlay="true"]');
   const focused = document.activeElement;
-  const page = buttons[0]?.closest("main");
   if (!page) return false;
-  const isInPage = focused !== null && page.contains(focused);
-  const isElsewhere =
-    focused !== null && focused !== document.body && !focused.hasAttribute(HOME_ROW_ATTRIBUTE);
-  if (!isInPage && isElsewhere) return false;
+  const messageBox = page.querySelector<HTMLElement>('[contenteditable="true"]');
+  const isInList = focused !== null && buttons[0]!.closest("[data-home]")!.contains(focused);
+  if (!isInList) {
+    const isFree =
+      focused === null || focused === document.body || focused.hasAttribute(HOME_ROW_ATTRIBUTE);
+    // In the message box the arrows move the caret, unless there is no text to move it in.
+    const isInEmptyBox = focused !== null && focused === messageBox && !focused.textContent?.trim();
+    if (step === -1 || !(isFree || isInEmptyBox)) return false;
+    buttons[0]!.focus();
+    return true;
+  }
   const follows = (button: HTMLElement) =>
-    focused!.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING;
+    focused.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING;
   const precedes = (button: HTMLElement) =>
-    focused!.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_PRECEDING;
-  const next = !isInPage
-    ? buttons[0]
-    : step === 1
-      ? buttons.find(follows)
-      : buttons.findLast(precedes);
+    focused.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_PRECEDING;
+  const next = step === 1 ? buttons.find(follows) : (buttons.findLast(precedes) ?? messageBox);
   next?.focus();
   return true;
 }
@@ -175,7 +216,6 @@ export function startHome(registry: AtomRegistry.AtomRegistry, router: AnyRouter
     }
     if (!event.ctrlKey) {
       if (event.shiftKey || (event.key !== "ArrowDown" && event.key !== "ArrowUp")) return;
-      if (router.state.location.pathname !== "/home") return;
       if (moveOnHome(event.key === "ArrowDown" ? 1 : -1)) event.preventDefault();
       return;
     }
@@ -193,7 +233,7 @@ export function startHome(registry: AtomRegistry.AtomRegistry, router: AnyRouter
     }
     event.preventDefault();
     if (event.repeat) return;
-    if (isHome) void router.navigate({ to: "/home" });
+    if (isHome) openHome(router);
     else openNextWaitingThread(registry, router);
   };
   window.addEventListener("keydown", onKeyDown);

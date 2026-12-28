@@ -1,0 +1,32 @@
+import { parseThreadKey, threadKey } from "@t3tools/client-runtime/state/entities";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import * as Option from "effect/Option";
+import * as Atom from "effect/reactivity/Atom";
+
+import { environmentThreadDetails } from "../state/threads";
+import { shortNote } from "./home.logic";
+
+/**
+ * What the agent last said it is doing in one run, "" before it says anything, or null until the
+ * thread loads. A message still being written waits, so the line does not grow word by word.
+ */
+const progressNoteAtomFamily = Atom.family((key: string) => {
+  const [thread, runId] = JSON.parse(key) as [string, RunId];
+  return Atom.make((get) => {
+    const details = Option.getOrNull(
+      get(environmentThreadDetails.stateAtom(parseThreadKey(thread))).data,
+    );
+    if (details === null) return null;
+    const row = details.visibleTurnItems.findLast(
+      ({ item }) =>
+        item.type === "assistant_message" &&
+        item.runId === runId &&
+        !item.streaming &&
+        item.text.trim() !== "",
+    );
+    return row?.item.type === "assistant_message" ? shortNote(row.item.text) : "";
+  }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`web-progress-note:${key}`));
+});
+export const progressNoteAtom = (ref: ScopedThreadRef, runId: RunId) =>
+  progressNoteAtomFamily(JSON.stringify([threadKey(ref), runId]));

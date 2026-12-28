@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
-import { useLocation, useNavigate } from "@tanstack/react-router";
+import { useLocation, useRouter } from "@tanstack/react-router";
 import { part, plural, T, useGT } from "gt-react";
 import { HouseIcon } from "lucide-react";
 
@@ -10,13 +10,15 @@ import {
   useSidebarMobile,
 } from "../components/ui/sidebar";
 import { cn } from "../lib/utils";
-import { HOME_ROW_ATTRIBUTE, hasUrgentAtom, waitingCountAtom } from "./homeState";
+import { HOME_ROW_ATTRIBUTE, hasUrgentAtom, openHome, waitingCountAtom } from "./homeState";
 
 export function HomeSidebarRow() {
   const gt = useGT();
-  const navigate = useNavigate();
+  const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
-  const isOpen = useLocation({ select: (location) => location.pathname === "/home" });
+  const isOpen = useLocation({
+    select: ({ pathname }) => pathname === "/" || pathname.startsWith("/draft/"),
+  });
   const count = useAtomValue(waitingCountAtom);
   const isUrgent = useAtomValue(hasUrgentAtom);
   return (
@@ -34,7 +36,7 @@ export function HomeSidebarRow() {
           }
           onClick={() => {
             if (isMobile) setOpenMobile(false);
-            void navigate({ to: "/home" });
+            openHome(router);
           }}
         >
           <HouseIcon />

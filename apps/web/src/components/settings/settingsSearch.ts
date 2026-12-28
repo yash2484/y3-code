@@ -394,6 +394,18 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("transparent transparency solid menus dialogs composer")],
   },
   {
+    id: "home-background",
+    title: msg("Home background"),
+    to: "/settings/appearance",
+    searchTerms: [msg("pixel pattern glow horizon dots grid effect none")],
+  },
+  {
+    id: "chat-background",
+    title: msg("Chat background"),
+    to: "/settings/appearance",
+    searchTerms: [msg("pixel pattern glow horizon dots grid effect none composer")],
+  },
+  {
     id: "diff-color-scheme",
     title: msg("Diff colors"),
     to: "/settings/diffs",

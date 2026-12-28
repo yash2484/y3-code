@@ -61,7 +61,12 @@ import { SourceControlProviderKind } from "@t3tools/contracts/sourceControl";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { useLocation, useNavigate, useRouter } from "@tanstack/react-router";
 import { appAtomRegistry } from "../rpc/atomRegistry";
-import { HOME_SHORTCUT, NEXT_WAITING_SHORTCUT, openNextWaitingThread } from "../home/homeState";
+import {
+  HOME_SHORTCUT,
+  NEXT_WAITING_SHORTCUT,
+  openHome,
+  openNextWaitingThread,
+} from "../home/homeState";
 import {
   AppWindowIcon,
   ArrowLeftIcon,
@@ -762,11 +767,7 @@ function OpenCommandPaletteDialog(props: {
   ): Promise<void> => {
     if (!projectOpen.isCurrent()) return;
     if (project !== null && (await moveDraftToAddedProject(project, projectOpen.pathname))) return;
-    const { pathname } = router.latestLocation;
-    // The first page leads on to Home as soon as the new project arrives.
-    const isStillHere =
-      pathname === projectOpen.pathname || (projectOpen.pathname === "/" && pathname === "/home");
-    if (isStillHere) {
+    if (router.latestLocation.pathname === projectOpen.pathname) {
       await openProjectNewThread(projectRef);
     }
   };
@@ -2148,7 +2149,7 @@ function OpenCommandPaletteDialog(props: {
       ),
       icon: <HouseIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
-        await navigate({ to: "/home" });
+        openHome(router);
       },
     },
     {

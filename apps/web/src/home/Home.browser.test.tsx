@@ -12,6 +12,7 @@ import { expect, it, vi } from "vite-plus/test";
 import "~/components/ChatView";
 import { appAtomRegistry } from "~/rpc/atomRegistry";
 import {
+  ENVIRONMENT_ID,
   type FakeDriver,
   type FakeThread,
   installFakeEnvironment,
@@ -74,10 +75,10 @@ function approval(name: string, minutesAgo: number): FakeThread {
   };
 }
 
-function busy(name: string): FakeThread {
-  const thread = threadWithHistory(name, 1);
-  const run = thread.runs[0]!;
-  const step = (id: string, status: string) => ({ id, text: `Task ${id}`, status });
+/** An agent on its second run, whose first run ended with an answer. */
+function busy(name: string, note?: string): FakeThread {
+  const thread = threadWithHistory(name, 2);
+  const run = thread.runs[1]!;
   const subagent = (id: string, status: string) => ({
     id: NodeId.make(id),
     status,
@@ -91,21 +92,21 @@ function busy(name: string): FakeThread {
   });
   return {
     ...thread,
-    runs: [{ ...run, status: "running", completedAt: null }],
+    runs: [thread.runs[0]!, { ...run, status: "running", completedAt: null }],
+    items: thread.items.flatMap((item) =>
+      item.type !== "assistant_message" || item.runId !== run.id
+        ? [item]
+        : note === undefined
+          ? []
+          : [{ ...item, text: note }],
+    ),
     shell: { status: "running", activeRunId: run.id },
-    plans: [
-      {
-        id: "plan",
-        kind: "todo_list",
-        status: "active",
-        runId: run.id,
-        steps: [step("one", "completed"), step("two", "running"), step("three", "pending")],
-      },
-    ] as unknown as NonNullable<FakeThread["plans"]>,
-    subagents: [
-      subagent("Reviewer", "running"),
-      subagent("Tester", "completed"),
-    ] as unknown as NonNullable<FakeThread["subagents"]>,
+    subagents: (note === undefined
+      ? []
+      : [
+          subagent("Reviewer", "running"),
+          subagent("Tester", "completed"),
+        ]) as unknown as NonNullable<FakeThread["subagents"]>,
   };
 }
 
@@ -122,13 +123,17 @@ const main = page.getByRole("main");
 it("shows what agents work on and need, and not idle threads", async () => {
   using _environment = installFakeEnvironment([
     threadWithHistory("idle", 1),
-    busy("camera"),
+    busy("camera", "The lens works. Next: **the zoom**."),
+    busy("shop"),
     approval("login", 3),
   ]);
-  await using app = await openApp("/home");
+  await using app = await openApp("/");
 
-  await expect.element(main.getByText("Task two")).toBeVisible();
-  await expect.element(main.getByLabelText("Step 2 of 3")).toBeVisible();
+  await expect.element(main.getByRole("heading", { name: "render needs you" })).toBeVisible();
+  await expect.element(main.getByText("The lens works. Next: the zoom.")).toBeVisible();
+  // Neither the user's message nor the answer from the run before stands in for a note.
+  await expect.element(main.getByText("Getting started")).toBeVisible();
+  await expect.element(main.getByText(/question/)).not.toBeInTheDocument();
   await expect.element(main.getByText("Needs approval: git push origin login")).toBeVisible();
   await expect.element(main.getByText("Thread idle")).not.toBeInTheDocument();
 
@@ -146,7 +151,7 @@ it("takes finished threads off Home, puts them back, and folds them away", async
   localStorage.removeItem("t3code:home-removed:v1");
   localStorage.removeItem("t3code:home-finished-open:v1");
   await page.viewport(1280, 860);
-  await using app = await openApp("/home");
+  await using app = await openApp("/");
   const docs = main.getByRole("button", { name: /Answer 0 for docs/ });
   const heading = (count: number) =>
     main.getByRole("button", { name: `${count} finished while you were away` });
@@ -172,7 +177,7 @@ it("takes finished threads off Home, puts them back, and folds them away", async
   await expect.element(docs).not.toBeInTheDocument();
   await app.router.navigate({ to: "/usage" });
   await expect.element(heading(2)).not.toBeInTheDocument();
-  await app.router.navigate({ to: "/home" });
+  await app.router.navigate({ to: "/" });
   await expect.element(heading(2)).toHaveAttribute("aria-expanded", "false");
   await heading(2).click();
   await expect.element(docs).toBeVisible();
@@ -182,7 +187,7 @@ it("moves between threads and back to Home from the keyboard", async () => {
   using _environment = installFakeEnvironment([approval("login", 3), approval("billing", 2)]);
   // Wide enough to keep the sidebar on screen.
   await page.viewport(1280, 860);
-  await using app = await openApp("/home");
+  await using app = await openApp("/");
   const stop = startHome(appAtomRegistry, app.router);
   const at = () => app.router.state.location.pathname;
   const pressNext = () => userEvent.keyboard("{Control>}{Shift>}U{/Shift}{/Control}");
@@ -196,7 +201,7 @@ it("moves between threads and back to Home from the keyboard", async () => {
   await vi.waitFor(() => expect(at()).toContain("login"));
 
   await userEvent.keyboard("{Control>}h{/Control}");
-  await vi.waitFor(() => expect(at()).toBe("/home"));
+  await vi.waitFor(() => expect(at()).toMatch(/^\/draft\//));
 
   await pressNext();
   await vi.waitFor(() => expect(at()).toContain("login"));
@@ -212,7 +217,7 @@ it("leaves its keys to a shortcut the user gave them, and arrows to the rest of 
     ]),
   });
   await page.viewport(1280, 860);
-  await using app = await openApp("/home");
+  await using app = await openApp("/");
   const stop = startHome(appAtomRegistry, app.router);
   const thread = main.getByRole("button", { name: /Thread login/ });
   const row = page.getByRole("button", { name: "Home, 1 thread needs you" });
@@ -236,11 +241,56 @@ it("is the page the app opens on, and the sidebar row leads back to it", async (
   const at = () => app.router.state.location.pathname;
   const row = page.getByRole("button", { name: "Home, 1 thread needs you" });
 
-  await vi.waitFor(() => expect(at()).toBe("/home"));
+  await vi.waitFor(() => expect(at()).toMatch(/^\/draft\//));
   await expect.element(row).toHaveAttribute("aria-current", "page");
   await main.getByRole("button", { name: /Thread login/ }).click();
   await vi.waitFor(() => expect(at()).toContain("login"));
   await expect.element(row).not.toHaveAttribute("aria-current");
   await row.click();
-  await vi.waitFor(() => expect(at()).toBe("/home"));
+  await vi.waitFor(() => expect(at()).toMatch(/^\/draft\//));
+});
+
+it("starts a thread from Home, and keeps text left in its message box", async () => {
+  using _environment = installFakeEnvironment([approval("login", 3)]);
+  await page.viewport(1280, 860);
+  await using app = await openApp("/");
+  const stop = startHome(appAtomRegistry, app.router);
+  const at = () => app.router.state.location.pathname;
+  const messageBox = main.getByRole("textbox").first();
+
+  await expect.element(messageBox).toBeVisible();
+  await messageBox.click();
+  await userEvent.keyboard("Fix the footer");
+  // The caret keeps the arrow keys while there is text.
+  await userEvent.keyboard("{ArrowDown}");
+  await expect.element(messageBox).toHaveFocus();
+  await main.getByRole("button", { name: /Thread login/ }).click();
+  await vi.waitFor(() => expect(at()).toContain("login"));
+  await userEvent.keyboard("{Control>}h{/Control}");
+  await expect.element(messageBox).toHaveTextContent("Fix the footer");
+  await expect.element(main.getByRole("button", { name: /Thread login/ })).toBeVisible();
+  stop();
+});
+
+it("turns Home's background off and on, and keeps the chat's apart", async () => {
+  using _environment = installFakeEnvironment([threadWithHistory("docs", 1)]);
+  localStorage.removeItem("t3code:home-background:v1");
+  localStorage.removeItem("t3code:chat-background:v1");
+  await page.viewport(1280, 860);
+  await using app = await openApp("/");
+  const toggle = main.getByRole("button", { name: "Pixel background" });
+
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+  await toggle.click();
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
+  await app.router.navigate({
+    to: "/$environmentId/$threadId",
+    params: { environmentId: ENVIRONMENT_ID, threadId: "docs" },
+  });
+  await expect.element(main.getByText(/Answer 0 for docs/)).toBeVisible();
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
+  await app.router.navigate({ to: "/" });
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  await expect.element(toggle).toHaveAttribute("aria-pressed", "true");
 });

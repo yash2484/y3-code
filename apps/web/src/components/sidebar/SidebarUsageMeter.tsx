@@ -13,8 +13,9 @@ import { formatDuration } from "@t3tools/shared/usageLimitsCopy";
 import { Link } from "@tanstack/react-router";
 import { useGT, useMessages } from "gt-react";
 import { TrendingUpIcon } from "lucide-react";
-import { Fragment, memo, useEffect, useEffectEvent } from "react";
+import { memo, useEffect, useEffectEvent } from "react";
 
+import { PixelBar } from "../../pixels/PixelBar";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useClientSettings, usePrimarySettings } from "../../hooks/useSettings";
 import { cn } from "../../lib/utils";
@@ -70,16 +71,13 @@ export const SidebarUsageMeter = memo(function SidebarUsageMeter() {
   return <UsageMeter presentations={presentations} now={Date.parse(`${nowMinute}:00Z`)} />;
 });
 
-export function UsageMeter({
-  presentations,
-  now,
-}: {
-  readonly presentations: Parameters<typeof collectLimitAccounts>[0];
-  readonly now: number;
-}) {
+/** Every connected account's subscription limits, pooled by provider and ready to show. */
+export function useLimitPools(
+  presentations: Parameters<typeof collectLimitAccounts>[0],
+  now: number,
+) {
   const gt = useGT();
   const m = useMessages();
-  const { isMobile, setOpenMobile } = useSidebarMobile();
   const showUsed = useClientSettings((settings) => settings.usageLimitsShowUsed);
   const timestampFormat = usePrimarySettings((settings) => settings.timestampFormat);
 
@@ -102,13 +100,64 @@ export function UsageMeter({
       value: showUsed ? gt`${{ used: displayed }}% used` : gt`${{ left: displayed }}% left`,
     };
   };
-  const pools = collectLimitPools(collectLimitAccounts(presentations), now)
+  return collectLimitPools(collectLimitAccounts(presentations), now)
     .map((pool) => ({
       driver: pool.driver,
       name: providerClients.get(pool.driver)?.label ?? pool.driver,
       windows: displayLimitWindows(pool).map(describe),
     }))
     .filter((pool) => pool.windows.length > 0);
+}
+
+/** One limit: what is left, when it resets, and a bar. */
+export function LimitMeter({
+  window,
+}: {
+  readonly window: ReturnType<typeof useLimitPools>[number]["windows"][number];
+}) {
+  const gt = useGT();
+  return (
+    <span className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-1.5">
+      <span
+        className={cn(
+          "inline-flex items-center gap-1 font-medium tabular-nums",
+          window.tone === "error"
+            ? "text-error-foreground"
+            : window.tone === "warning"
+              ? "text-warning-foreground"
+              : "text-foreground",
+        )}
+      >
+        {window.value}
+        {window.ahead ? (
+          <TrendingUpIcon className="size-3 text-warning-foreground" aria-hidden />
+        ) : null}
+      </span>
+      <span className="truncate text-end text-muted-foreground tabular-nums">
+        {window.resetsIn
+          ? gt`${{ limit: window.label }}, resets in ${{ duration: window.resetsIn }}`
+          : window.label}
+      </span>
+      <PixelBar
+        percent={window.displayed}
+        tone={window.tone}
+        pace={window.tick}
+        className="col-span-2"
+      />
+    </span>
+  );
+}
+
+export function UsageMeter({
+  presentations,
+  now,
+}: {
+  readonly presentations: Parameters<typeof collectLimitAccounts>[0];
+  readonly now: number;
+}) {
+  const gt = useGT();
+  const { isMobile, setOpenMobile } = useSidebarMobile();
+  const pools = useLimitPools(presentations, now);
 
   const reportsLimits = [...presentations.values()].some((presentation) =>
     presentation.serverConfig?.providers.some(
@@ -136,7 +185,7 @@ export function UsageMeter({
           to="/usage"
           data-sidebar-usage-meter=""
           aria-label={[gt`Usage limits`, ...spoken].join(". ")}
-          className="flex max-h-48 flex-col gap-2 overflow-y-auto rounded-md px-2 py-1.5 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
+          className="flex max-h-48 flex-col gap-2.5 overflow-y-auto rounded-md px-2 py-2 text-xs text-muted-foreground outline-none hover:bg-black/[0.035] focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring dark:hover:bg-white/[0.08]"
           onClick={() => {
             openUsageLimits();
             if (isMobile) setOpenMobile(false);
@@ -167,60 +216,20 @@ export function UsageMeter({
         </span>
       ) : (
         pools.map((pool) => (
-          <span key={pool.driver} className="flex items-start gap-2">
-            <ProviderInstanceIcon
-              driverKind={pool.driver}
-              displayName={pool.name}
-              iconClassName="size-4"
-            />
-            <span className="grid min-w-0 flex-1 grid-cols-[auto_minmax(1.5rem,1fr)_auto_auto] @max-[14.5rem]:grid-cols-[auto_minmax(1.5rem,1fr)_auto] items-center gap-x-2 gap-y-1">
-              {pool.windows.map((window) => (
-                <Fragment key={window.key}>
-                  <span className="max-w-20 truncate">{window.label}</span>
-                  <span className="relative h-1.5 rounded-full bg-muted-foreground/20 forced-colors:outline">
-                    {window.displayed > 0 ? (
-                      <span
-                        className={cn(
-                          "absolute inset-y-0 start-0 rounded-full forced-colors:bg-[Highlight]",
-                          window.tone === "error"
-                            ? "bg-error"
-                            : window.tone === "warning"
-                              ? "bg-warning"
-                              : "bg-foreground/70",
-                        )}
-                        style={{ width: `max(${window.displayed}%, 6px)` }}
-                      />
-                    ) : null}
-                    {window.tick !== null ? (
-                      <span
-                        className="absolute -inset-y-0.5 w-px bg-foreground/60"
-                        style={{
-                          insetInlineStart: `clamp(0px, ${window.tick}%, calc(100% - 1px))`,
-                        }}
-                      />
-                    ) : null}
-                  </span>
-                  <span
-                    className={cn(
-                      "inline-flex items-center justify-end gap-0.5 font-medium tabular-nums",
-                      window.tone === "error"
-                        ? "text-error-foreground"
-                        : window.tone === "warning"
-                          ? "text-warning-foreground"
-                          : "text-foreground",
-                    )}
-                  >
-                    {window.ahead ? (
-                      <TrendingUpIcon className="size-3 text-warning-foreground" aria-hidden />
-                    ) : null}
-                    {window.displayed}%
-                  </span>
-                  <span className="text-end whitespace-nowrap tabular-nums @max-[14.5rem]:hidden">
-                    {window.resetsIn}
-                  </span>
-                </Fragment>
-              ))}
-            </span>
+          <span key={pool.driver} className="flex flex-col gap-2">
+            {pools.length > 1 ? (
+              <span className="flex items-center gap-1.5">
+                <ProviderInstanceIcon
+                  driverKind={pool.driver}
+                  displayName={pool.name}
+                  iconClassName="size-3.5"
+                />
+                {pool.name}
+              </span>
+            ) : null}
+            {pool.windows.map((window) => (
+              <LimitMeter key={window.key} window={window} />
+            ))}
           </span>
         ))
       )}

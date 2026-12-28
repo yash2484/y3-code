@@ -147,9 +147,9 @@ function wholeText(text: string): string | null {
   return scan.parts.map((part) => (part.named ? `[${part.text}]` : part.text)).join("");
 }
 
-/** The start of an agent's Markdown message as plain text. */
-export function plainReply(markdown: string): string {
-  const text = markdown
+/** An agent's Markdown message as plain text, without its code and tables. */
+export function plainText(markdown: string): string {
+  return markdown
     .replace(/```[\s\S]*?(?:```|$)/g, "")
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/^\s{0,3}#{1,6}\s+/gm, "")
@@ -158,6 +158,11 @@ export function plainReply(markdown: string): string {
     .replace(/\*\*|`/g, "")
     .replace(/\n{2,}/g, "\n")
     .trim();
+}
+
+/** The start of an agent's Markdown message as plain text. */
+export function plainReply(markdown: string): string {
+  const text = plainText(markdown);
   return text.length > MAX_DID_LENGTH ? `${text.slice(0, MAX_DID_LENGTH).trimEnd()}…` : text;
 }
 

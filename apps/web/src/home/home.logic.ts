@@ -2,7 +2,6 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import {
   type EnvironmentThreadShell,
   resolveThreadWorkingStartedAt,
-  type ThreadStructure,
 } from "@t3tools/client-runtime/state/models";
 import {
   hasUnseenCompletion,
@@ -15,9 +14,8 @@ import {
   collectNeedsYouItems,
   isOpenThread,
   type NeedsYouKind,
-  plainReply,
+  plainText,
 } from "../needsYouCard/needsYouCard.logic";
-import { findLatestTaskList } from "../session-logic";
 
 export type WaitingKind = NeedsYouKind | "finished";
 
@@ -168,26 +166,53 @@ export const startedAt = (thread: EnvironmentThreadShell) =>
   thread.latestRun?.requestedAt ??
   null;
 
-export interface CurrentTask {
-  readonly text: string;
-  /** Where the task is in the agent's own to-do list, when it comes from there. */
-  readonly step: { readonly number: number; readonly count: number } | null;
+/** The run an active thread is on, whose messages say what its agent is doing. */
+export const currentRunId = (thread: EnvironmentThreadShell) =>
+  thread.runtime?.activeRunId ?? thread.latestRun?.runId ?? null;
+
+export interface HomeStatus {
+  readonly tone: "waiting" | "working" | "quiet";
+  readonly count: number;
+  /** The one thread that needs the user, when it is the only one. */
+  readonly only: EnvironmentThreadShell | null;
 }
 
-/** The task at hand: the to-do step in progress, else what the user last asked. */
-export function currentTask(thread: ThreadStructure | null): CurrentTask | null {
-  if (thread === null) return null;
-  const steps = findLatestTaskList(thread)?.steps ?? [];
-  const running = steps.find((step) => step.status === "running");
-  if (running !== undefined) {
-    const done = steps.filter((step) => step.status === "completed").length;
-    return { text: running.text, step: { number: done + 1, count: steps.length } };
+/** What Home's headline says and its background is colored for. */
+export function homeStatus(active: ReadonlyArray<ActiveThread>): HomeStatus {
+  const waiting = active.filter((item) => item.waiting !== null);
+  if (waiting.length > 0) {
+    return {
+      tone: "waiting",
+      count: waiting.length,
+      only: waiting.length === 1 ? waiting[0]!.thread : null,
+    };
   }
-  const asked = thread.visibleTurnItems.findLast(
-    ({ item }) => item.type === "user_message" && item.createdBy === "user" && item.text.trim(),
-  )?.item;
-  const text = asked?.type === "user_message" ? headline(plainReply(asked.text)) : "";
-  return text === "" ? null : { text, step: null };
+  return { tone: active.length > 0 ? "working" : "quiet", count: active.length, only: null };
+}
+
+// About two lines on Home.
+const MAX_NOTE_LENGTH = 180;
+const sentences = new Intl.Segmenter(undefined, { granularity: "sentence" });
+
+/**
+ * An agent's message cut to what fits beside its thread. The end is kept, since agents first say
+ * what they found and then what they do next.
+ */
+export function shortNote(markdown: string): string {
+  const lines = plainText(markdown).split("\n");
+  const all = lines
+    // List items often end without a period, which would run them together on one line.
+    .map((line, index) =>
+      index < lines.length - 1 && /[\p{L}\p{N})]$/u.test(line) ? `${line}.` : line,
+    )
+    .flatMap((line) => [...sentences.segment(line.replace(/^•\s*/, ""))])
+    .map(({ segment }) => segment.trim())
+    .filter((sentence) => sentence !== "");
+  let note = all.pop() ?? "";
+  while (all.length > 0 && all.at(-1)!.length + 1 + note.length <= MAX_NOTE_LENGTH) {
+    note = `${all.pop()!} ${note}`;
+  }
+  return note;
 }
 
 /** The first line of a reply that says something, passing over headings such as "Done". */
