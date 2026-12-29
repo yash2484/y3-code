@@ -1,47 +1,95 @@
-# y3 Code versions
+# Updates
 
-These are the versions of y3 Code, my personal build on top of T3 Code. T3 Code has its own version numbers, so each entry names the T3 Code release it is built on.
+What changed in each version of y3 Code, my personal build on top of T3 Code. T3 Code has its own version numbers, so an entry says when y3 Code moves to a new T3 Code release. All versions so far are based on T3 Code 0.1.18.
 
-| Version | Date       | T3 Code | Features | Tests added | T3 Code files edited |
-| ------- | ---------- | ------- | -------: | ----------: | -------------------: |
-| 0.4.0   | 2026-12-29 | 0.1.18  |        5 |          59 |                   25 |
-| 0.3.0   | 2026-12-27 | 0.1.18  |        3 |          34 |                   18 |
-| 0.2.0   | 2026-12-27 | 0.1.18  |        2 |          13 |                   12 |
-| 0.1.0   | 2026-12-26 | 0.1.18  |        1 |           4 |                    2 |
+## Version 1.3, 29 December 2026
 
-The numbers are running totals. "Tests added" counts my automated tests. "T3 Code files edited" is best kept low: each one can conflict when T3 Code updates.
+Home is rebuilt around the message box, and it says what your agents are doing.
 
-## 0.4.0
+- Home starts with one headline, such as "2 agents working", "website needs you" or "Nothing running".
+- T3 Code's own message box sits under the headline, so you can start a thread from Home. Home and the New thread page are now the same page.
+- Text you leave in Home's message box is still there when you come back.
+- Each running agent shows its latest progress note and how long it has been running. Before, Home showed its to-do step or your own last message.
+- An agent that has not said anything yet shows "Getting started".
+- A thread that needs an answer shows what it asks in amber.
+- Subagents are a small count under their thread. Click it to see what each one is doing.
+- Home has a Usage panel with what is left of your limits and the tokens used on each of the last 14 days. The chart needs a one-time Allow on the Usage page.
+- The usage meter in the sidebar has the same new pixel bars, with more room for the percentage and the reset time.
+- Home has a pixel background that is blue while agents work, amber when one needs you and dim when nothing runs.
+- Chats have a faint dot pattern behind the message box. It ends before the messages, so it is never behind text you read.
+- Home and chats each have their own background setting under Settings, Appearance: Glow, Horizon, Dots or None.
+- A button at the top right turns the background on or off for the page you are on.
+- The backgrounds never move. In a chat of about 97,000 characters, scrolling was as smooth with the background as without it.
 
-**New**
+## Version 1.2, 28 December 2026
 
-- Home shows what each running agent is doing, which threads need me, what finished while I was away, and my usage. The app opens on it.
-- Pixel backgrounds for Home and for chats, with a button to turn them on or off.
+The Updates page becomes Home, and shows only what is worth a look.
 
-**Better**
+- Home lists the agents at work and what finished while you were away. Idle threads stay in the sidebar.
+- Each working agent has one line with its current to-do step, or your last request when it has no to-do list, and a count of the subagents it started.
+- You can remove a finished thread from Home, clear them all, or undo that. The thread itself stays where it was.
+- A removed thread comes back when it has a new result.
+- The list of finished threads folds, and stays folded the next time you open Home.
+- Ctrl+H opens Home from anywhere. On Home, the arrow keys move through the threads and Enter opens one.
+- Agents stay listed while T3 Code reconnects to the computer they run on, with a note that the line may be out of date.
+- The shortcuts give way to open dialogs and to any shortcut you set on the same keys.
 
-- The usage meter has pixel bars that turn amber when a limit runs low and red when it is nearly used up.
+## Version 1.1, 27 December 2026
 
-**Checked**
+One page for everything that waits on you.
 
-- 101 automated tests around the changes passed.
-- A 27-step run of the built app against a real T3 Code server passed, with a stand-in for the AI model.
-- In a chat of about 97,000 characters, scrolling took 16.7 ms per frame (median) with the background on and with it off. I measured this just before the last three small fixes.
+- The new Updates page lists your open threads: the ones that need you first, then the ones at work, then the rest.
+- Each row shows the command, question or error the thread stopped on, and the agent's last message.
+- The app opens on this page instead of an empty draft, and the logo leads to it too.
+- A row under Search opens the page and shows how many threads need you.
+- Ctrl+Shift+U opens the next thread that needs you, from anywhere in the app.
+- Fixed: the "Needs you" card now shows "What it did". That part was always missing before.
 
-## 0.3.0
+## Version 1.0, 27 December 2026
 
-**New**
+The first full version, with the "Needs you" card.
 
-- The "Needs you" card appears over other Windows apps when an agent needs me.
+- When an agent needs you while you are in another app, a small card appears at the top right of the screen. Your keyboard stays in the app you were using.
+- The card can approve or decline a command, a file change or a permission. It can also allow the same thing for the rest of the session.
+- You can pick one of the agent's answers on the card, or type your own.
+- A thread that stopped with an error has a button that tells it to continue.
+- A command can be approved from the card only when all of it is shown. Longer requests open the chat.
+- The card can remind you again in 10 minutes, and Previous and Next go through the threads that wait.
+- The card uses the colors of your T3 Code theme.
+- The card is off by default. Turn it on under Settings, General, Notifications.
+- A small Windows program draws the card. It runs only while the setting is on, and closes when you turn it off.
 
-## 0.2.0
+## Version 0.2, 27 December 2026
 
-**New**
+A new right-click menu for threads.
 
-- The right-click menu for threads has quick tiles, icons and actions for the thread's work.
+- Pin, Snooze, Settle and Unread are tiles at the top of the menu. Each keeps its place, so the same spot always does the same thing.
+- Below them are actions for the thread's work: stop the agent, open the folder in your editor or file manager, start a new thread on the same branch, or open the pull request. Each one appears only when it applies.
+- Copy has its own submenu, and actions you need less often are under More.
+- Every action has an icon.
+- The menu follows your T3 Code theme on Windows and Linux, instead of the plain system menu.
+- The thread you right-clicked stays highlighted while its menu is open.
 
-## 0.1.0
+## Version 0.1, 26 December 2026
 
-**New**
+The first change: usage that is always visible.
 
-- Session and weekly usage limits are always visible at the bottom of the sidebar.
+- The session and weekly limits of every connected account are at the bottom of the sidebar, with a bar, a percentage and the time until each one resets.
+- A bar turns amber when a limit runs low and red when it is nearly used up.
+- A mark on the bar shows where even use would be, and an arrow warns you when you are ahead of it.
+- The limits refresh by themselves. A click opens the Usage page.
+
+## The numbers
+
+These are running totals, to compare one version with the next.
+
+| Version | T3 Code | Features | Tests added | T3 Code files edited |
+| ------- | ------- | -------: | ----------: | -------------------: |
+| 1.3     | 0.1.18  |        5 |          59 |                   25 |
+| 1.2     | 0.1.18  |        4 |          49 |                   23 |
+| 1.1     | 0.1.18  |        4 |          41 |                   23 |
+| 1.0     | 0.1.18  |        3 |          34 |                   18 |
+| 0.2     | 0.1.18  |        2 |          13 |                   12 |
+| 0.1     | 0.1.18  |        1 |           4 |                    2 |
+
+"Tests added" counts my automated tests. "T3 Code files edited" is best kept low, because each one can conflict when T3 Code updates.

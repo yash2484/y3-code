@@ -29,19 +29,20 @@ Follow stable release tags such as `v0.1.19`, not `main` or nightly tags. The in
 
 ## Versions
 
-y3 Code has its own version numbers, separate from T3 Code's.
+y3 Code has its own version numbers, separate from T3 Code's. Version 1.0 is the one that brought the "Needs you" card.
 
-- **Last number** (0.4.0 to 0.4.1): fixes, polish, or a T3 Code update with no new feature of mine.
-- **Middle number** (0.4.1 to 0.5.0): at least one new feature.
-- **First number** (0.5.0 to 1.0.0): a milestone, only when I say so.
+- **Middle number** (1.3 to 1.4): a new feature, or a feature that clearly works better.
+- **Last number** (1.3 to 1.3.1): fixes, polish, or a T3 Code update with nothing new of mine.
+- **First number** (1.x to 2.0): only when I say so.
 
 To make a version, once its checks pass and it is merged into `y3`:
 
-1. Run `bash scripts/y3-version-numbers.sh <T3 Code tag> y3` for the table's numbers.
-2. Add a row and an entry to `CHANGELOG.md`. Under **Checked**, list only what ran on that version.
-3. Update the version in `README.md`, then commit.
-4. Tag that commit with `git tag -a y3-0.4.1 -m "y3 Code 0.4.1, based on T3 Code 0.1.18"`.
-5. Push the branch and that one tag: `git push origin y3 y3-0.4.1`.
+1. Add an entry at the top of `CHANGELOG.md`, with the version, the date and one line on what it is about. Then write one plain sentence for each change someone using the app would notice, and say what it was like before where that helps. Name the T3 Code release if it changed.
+2. Check each sentence against the code. Leave out work nobody sees, such as refactors.
+3. Add a row to "The numbers". `bash scripts/y3-version-numbers.sh <T3 Code tag> y3` prints the last two columns.
+4. Update the version in `README.md`, then commit.
+5. Tag that commit, always with three numbers: `git tag -a y3-1.4.0 -m "y3 Code 1.4, based on T3 Code 0.1.18"`.
+6. Push the branch and that one tag: `git push origin y3 y3-1.4.0`.
 
 Never run `git push --tags`, and never start a tag with `v`. This checkout holds T3 Code's own tags, and pushing one like `v0.1.18` starts T3 Code's release workflow in this fork.
 

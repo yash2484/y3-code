@@ -52,7 +52,7 @@ A pattern of dots sits behind Home, and a fainter one sits behind the message bo
 
 T3 Code's desktop app can load a [custom frontend](./docs/user/custom-frontends.md). y3 Code uses that: the official app and server stay installed and unchanged, and my build replaces only the interface. I can switch back at any time with **View → Restore Bundled Frontend**.
 
-My work lives on the `y3` branch, which starts from an official release tag. The current version is **y3 Code 0.4.0**, based on **T3 Code v0.1.18**. [CHANGELOG.md](./CHANGELOG.md) lists what each version added.
+My work lives on the `y3` branch, which starts from an official release tag. The current version is **y3 Code 1.3**, based on **T3 Code v0.1.18**. [CHANGELOG.md](./CHANGELOG.md) describes what changed in each version.
 
 When T3 Code publishes a new release, I merge its tag into `y3`, fix any conflicts, run the checks and build again. [FORK.md](./FORK.md) has the steps and lists the files I changed.
 
