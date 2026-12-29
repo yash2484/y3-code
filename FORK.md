@@ -9,7 +9,7 @@
 | Usage meter    | `components/sidebar/SidebarUsageMeter*`                                          | `sidebar/SidebarChrome.tsx`, `chat/ThreadDetailsUsage.tsx`                                                                                                                                                                                                                                                                                                  |
 | Thread menu    | `sidebar/useSidebarThreadWorkActions.ts`, `contextMenuTiles.browser.test.ts`     | `Sidebar.tsx`, `sidebar/SidebarThreadRow.tsx`, `threadActionMenu.logic.ts`, `contextMenuFallback.ts`, `editorPreferences.ts`, `localApi.ts`, `remoteOpen.ts`, `packages/contracts/src/ipc.ts`                                                                                                                                                               |
 | Needs you card | `apps/web/src/needsYouCard/`, `native/needs-you-card/`                           | `appInit.tsx`, `ThreadNotificationCoordinator.tsx`, `settings/SettingsPanels.tsx`, `settings/settingsSearch.ts`, `vite-env.d.ts`, `test/fakeEnvironment.ts`                                                                                                                                                                                                 |
-| Home page      | `apps/web/src/home/`, `apps/web/src/pixels/`                                     | `ChatView.tsx` (the page of an empty new thread is Home), `chat/DraftHeroHeadline.tsx`, `chat/ChatHeader.tsx`, `chat/canvasStore.ts`, `appInit.tsx`, `CommandPalette.tsx`, `Sidebar.tsx` (the row under Search), `settings/AppearanceSettingsPanel.tsx`, `settings/settingsSearch.ts`, `chat/DraftHeroHeadline.browser.test.tsx`, `test/fakeEnvironment.ts` |
+| Home page      | `apps/web/src/home/`, `apps/web/src/pixels/`, `apps/web/src/faces/`              | `ChatView.tsx` (the page of an empty new thread is Home), `chat/DraftHeroHeadline.tsx`, `chat/ChatHeader.tsx`, `chat/canvasStore.ts`, `appInit.tsx`, `CommandPalette.tsx`, `Sidebar.tsx` (the row under Search), `settings/AppearanceSettingsPanel.tsx`, `settings/settingsSearch.ts`, `chat/DraftHeroHeadline.browser.test.tsx`, `test/fakeEnvironment.ts` |
 | This project   | `FORK.md`, `CHANGELOG.md`, `scripts/y3-version-numbers.sh`, `.github/readme/y3/` | `README.md`                                                                                                                                                                                                                                                                                                                                                 |
 
 Paths are inside `apps/web/src` or its `components` folder unless they start with `packages`, `native` or `test`.
@@ -34,6 +34,8 @@ y3 Code has its own version numbers, separate from T3 Code's. Version 1.0 is the
 - **Middle number** (1.3 to 1.4): a new feature, or a feature that clearly works better.
 - **Last number** (1.3 to 1.3.1): fixes, polish, or a T3 Code update with nothing new of mine.
 - **First number** (1.x to 2.0): only when I say so.
+
+A version gets its number when it is merged into `y3`. Fixes found while building or reviewing it are part of it. A fix gets a last number of its own only when it is for a version already in use.
 
 To make a version, once its checks pass and it is merged into `y3`:
 

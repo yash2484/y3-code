@@ -2,6 +2,21 @@
 
 What changed in each version of y3 Code, my personal build on top of T3 Code. T3 Code has its own version numbers, so an entry says when y3 Code moves to a new T3 Code release. All versions so far are based on T3 Code 0.1.18.
 
+## Version 1.4, 30 December 2026
+
+Agents open in place on Home, and every thread has its own face.
+
+- Click a running agent on Home and it opens right there. Before, a click left Home for the chat.
+- An open agent shows what it runs right now, its plan, the files it changed and what each subagent is doing. Only the parts that exist are shown.
+- You can approve or decline a request on Home, with the full request in view.
+- A question with one set of choices can be answered on Home. Longer ones offer the chat.
+- You can reply to an agent on Home, or stop it. Your reply uses the thread's own model and permissions.
+- Text you typed for an agent stays when you close its row or leave Home, until the app reloads.
+- If the agent asks something while you type, Home warns you before it sends your text as the answer.
+- An open agent stays where it is while you read, even when it finishes or another one needs you.
+- Each thread has its own pixel face, drawn for y3 Code. The eyes show whether it works, needs you, finished or stopped with an error.
+- Settings, Appearance has "Thread faces": Every thread, Working or waiting, or None. With None you see the project icons from before.
+
 ## Version 1.3, 29 December 2026
 
 Home is rebuilt around the message box, and it says what your agents are doing.
@@ -85,6 +100,7 @@ These are running totals, to compare one version with the next.
 
 | Version | T3 Code | Features | Tests added | T3 Code files edited |
 | ------- | ------- | -------: | ----------: | -------------------: |
+| 1.4     | 0.1.18  |        6 |          89 |                   25 |
 | 1.3     | 0.1.18  |        5 |          59 |                   25 |
 | 1.2     | 0.1.18  |        4 |          49 |                   23 |
 | 1.1     | 0.1.18  |        4 |          41 |                   23 |

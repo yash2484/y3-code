@@ -11,12 +11,13 @@ I use T3 Code every day to run coding agents on my own computer. This repository
 
 ### 1. A Home page for running agents
 
-<img src="./.github/readme/y3/home.png" width="800" alt="Home with the heading 2 agents working above a message box, a list of two running threads with a note on what each is doing, two finished threads, and a usage panel" />
+<img src="./.github/readme/y3/home.png" width="800" alt="Home with the heading notes-app needs you above a message box, and three agents with pixel faces. One is open and shows its current command, its plan, the files it changed, two subagents and a reply box" />
 
 The app opens on Home, pictured here with sample data. It shows what my agents are doing now, so I do not have to open each thread to find out.
 
-- **Running agents:** each one shows its latest progress note, how long it has been running and any subagents it started.
-- **Threads that need me:** an approval or a question appears in amber, and the glow behind the page turns amber too.
+- **Running agents:** each one shows its latest progress note and how long it has been running. A click opens it in place, with its current command, plan, changed files and subagents.
+- **Threads that need me:** an approval or a question appears in amber, and the glow behind the page turns amber too. I can approve, decline or answer without leaving Home.
+- **Replies:** I can send an agent a message or stop it from its open row.
 - **Finished threads:** the results that came in while I was away. I can remove one, clear them all, undo that or fold the list.
 - **Usage:** what is left of my limits, and the tokens used on each of the last 14 days.
 
@@ -48,11 +49,15 @@ When an agent needs me while I am in another app, a small card appears at the to
 
 A pattern of dots sits behind Home, and a fainter one sits behind the message box in chats. The grid button at the top right turns it on or off for the page I am on. **Settings → Appearance** has a separate choice for Home and for chats: Glow, Horizon, Dots or None.
 
+### 6. A face for every thread
+
+Each thread gets its own small pixel face, and keeps it. The eyes show whether the agent is working, needs me, finished or stopped with an error. **Settings → Appearance → Thread faces** shows them on every thread, only on those working or waiting, or not at all.
+
 ## How it is built
 
 T3 Code's desktop app can load a [custom frontend](./docs/user/custom-frontends.md). y3 Code uses that: the official app and server stay installed and unchanged, and my build replaces only the interface. I can switch back at any time with **View → Restore Bundled Frontend**.
 
-My work lives on the `y3` branch, which starts from an official release tag. The current version is **y3 Code 1.3**, based on **T3 Code v0.1.18**. [CHANGELOG.md](./CHANGELOG.md) describes what changed in each version.
+My work lives on the `y3` branch, which starts from an official release tag. The current version is **y3 Code 1.4**, based on **T3 Code v0.1.18**. [CHANGELOG.md](./CHANGELOG.md) describes what changed in each version.
 
 When T3 Code publishes a new release, I merge its tag into `y3`, fix any conflicts, run the checks and build again. [FORK.md](./FORK.md) has the steps and lists the files I changed.
 
