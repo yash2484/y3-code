@@ -9,19 +9,32 @@ I use T3 Code every day to run coding agents on my own computer. This repository
 
 ## What I added
 
-### 1. Usage that is always visible
+### 1. A Home page for running agents
 
-<img src="./.github/readme/y3/usage-meter.png" width="254" alt="Two bars in the sidebar: session usage at 83 percent with 4 hours 30 minutes to reset, and weekly usage at 45 percent" />
+<img src="./.github/readme/y3/home.png" width="800" alt="Home with the heading 2 agents working above a message box, a list of two running threads with a note on what each is doing, two finished threads, and a usage panel" />
 
-The session and weekly limits of my agent subscriptions sit at the bottom of the sidebar. Each has a bar, a percentage and the time until it resets. An arrow warns me when I am using a limit faster than it refills. Before this, I had to open the Usage page or a thread's details to see them.
+The app opens on Home, pictured here with sample data. It shows what my agents are doing now, so I do not have to open each thread to find out.
 
-### 2. A better right-click menu for threads
+- **Running agents:** each one shows its latest progress note, how long it has been running and any subagents it started.
+- **Threads that need me:** an approval or a question appears in amber, and the glow behind the page turns amber too.
+- **Finished threads:** the results that came in while I was away. I can remove one, clear them all, undo that or fold the list.
+- **Usage:** what is left of my limits, and the tokens used on each of the last 14 days.
+
+The message box is T3 Code's own, so I can start a thread from Home. **Ctrl+H** brings me back to Home, and **Ctrl+Shift+U** opens the next thread that needs me.
+
+### 2. Usage that is always visible
+
+<img src="./.github/readme/y3/usage-meter.png" width="255" alt="Two pixel bars in the sidebar: 62 percent of the session limit left, resetting in 2 hours, and in amber 18 percent of the weekly limit left, resetting in 3 days 8 hours" />
+
+The session and weekly limits of my agent subscriptions sit at the bottom of the sidebar. Each has a bar, the percentage left and the time until it resets. The bar turns amber when a limit runs low and red when it is nearly used up. An arrow warns me when I am using a limit faster than it refills. Before this, I had to open the Usage page or a thread's details to see them.
+
+### 3. A better right-click menu for threads
 
 <img src="./.github/readme/y3/thread-menu.png" width="238" alt="Thread menu with Pin, Snooze, Settle and Unread tiles above a list of actions with icons" />
 
 Pin, Snooze, Settle and Unread are one click away at the top. Below them are the actions that apply to that thread, such as opening it in an editor, starting a new thread on its branch or opening its pull request. Less common actions move under Copy and More.
 
-### 3. A "Needs you" card over other apps
+### 4. A "Needs you" card over other apps
 
 <img src="./.github/readme/y3/needs-you-card.png" width="400" alt="A small card asking to approve a git push command, with Approve and Decline buttons and a summary of what the agent did" />
 
@@ -30,6 +43,10 @@ When an agent needs me while I am in another app, a small card appears at the to
 - A command can only be approved from the card when all of it is shown. Longer requests open the thread.
 - A small Windows program draws the card. It runs only while the setting is on, and turning the setting off closes it.
 - It works on Windows only, and it is off by default.
+
+### 5. Pixel backgrounds
+
+A pattern of dots sits behind Home, and a fainter one sits behind the message box in chats. The grid button at the top right turns it on or off for the page I am on. **Settings → Appearance** has a separate choice for Home and for chats: Glow, Horizon, Dots or None.
 
 ## How it is built
 
@@ -62,6 +79,7 @@ In the desktop app, press **Alt**, choose **View → Use Custom Frontend…** an
 
 ## Known limits
 
+- The 14-day chart on Home appears only after you open the Usage page once and allow T3 Code to read your usage.
 - The interface still shows T3 Code's name and logo in places, because it comes from their source code.
 - The text I added is in English only.
 - I use and test this on one Windows laptop.

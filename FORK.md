@@ -24,7 +24,7 @@ Follow stable release tags such as `v0.1.19`, not `main` or nightly tags. The in
 4. Run `vp i`, then `vp run check` and the tests next to the files listed above.
 5. Rebuild the card's program if `native/needs-you-card` changed, and run its `test.ps1`.
 6. Build the interface into a new folder named after the version. Leave the folder in use alone until the desktop app itself has updated.
-7. Try all four features in the new build, then merge `sync/<tag>` into `y3` and push.
+7. Try every feature listed in the README in the new build, then merge `sync/<tag>` into `y3` and push.
 
 ## Build settings
 
