@@ -406,6 +406,12 @@ const SETTINGS_SEARCH_ITEMS = [
     searchTerms: [msg("pixel pattern glow horizon dots grid effect none composer")],
   },
   {
+    id: "thread-faces",
+    title: msg("Thread faces"),
+    to: "/settings/appearance",
+    searchTerms: [msg("pixel face avatar icon eyes every thread working waiting none")],
+  },
+  {
     id: "diff-color-scheme",
     title: msg("Diff colors"),
     to: "/settings/diffs",

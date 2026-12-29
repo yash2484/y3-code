@@ -1,18 +1,27 @@
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { presentThreadShell } from "@t3tools/client-runtime/state/models";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
-import { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import { EnvironmentId, RunId } from "@t3tools/contracts/baseSchemas";
+import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
+import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
+import type { ThreadStructureVisibleTurnItem } from "@t3tools/client-runtime/state/models";
 import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestrationV2";
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
+import type { TaskListPlan } from "../session-logic";
 import {
+  changedFiles,
+  currentActivity,
   headline,
+  homeRows,
   homeStatus,
   homeThreads,
   isDisconnected,
   nextWaitingThread,
+  planInUse,
   readRemovals,
+  replyTarget,
   shortNote,
   waitingThreads,
 } from "./home.logic";
@@ -249,5 +258,148 @@ describe("headline", () => {
     ["", ""],
   ])("finds the line that tells what happened in %j", (reply, expected) => {
     expect(headline(reply)).toBe(expected);
+  });
+});
+
+describe("homeRows", () => {
+  const active = (id: string) => ({ thread: thread(id), waiting: null });
+  const key = (id: string) => `${ENV}:${id}`;
+  const ids = (rows: ReturnType<typeof homeRows>) => rows.active.map((item) => item.thread.id);
+
+  it("keeps the rows around an open one in place, and puts new ones after them", () => {
+    const open = { key: key("b"), order: [key("a"), key("b"), key("c")] };
+    // React moves a row when one that was after it comes before it, which takes its focus away.
+    const now = { active: ["new", "c", "b", "a"].map(active), ended: [] };
+    expect(ids(homeRows(now, open, thread("b")))).toEqual(["a", "b", "c", "new"]);
+    expect(ids(homeRows(now, null, null))).toEqual(["new", "c", "b", "a"]);
+    // A thread deleted meanwhile leaves nothing open.
+    expect(ids(homeRows(now, open, null))).toEqual(["new", "c", "b", "a"]);
+  });
+
+  it.each([
+    ["completed", 40, "finished"],
+    ["failed", 40, "failed"],
+    // Read on another device, so it is in neither list.
+    ["completed", 1, "finished"],
+    ["interrupted", 40, "stopped"],
+  ])("keeps an open agent that %s in its place, in one list", (status, visited, endedAs) => {
+    const over = thread("b", ended(status, 5, visited));
+    const lists = homeThreads([over], waitingThreads([over], NOW), NOW);
+    const open = { key: key("b"), order: [key("a"), key("b"), key("c")] };
+    const rows = homeRows({ ...lists, active: [active("c"), active("a")] }, open, over);
+    expect(ids(rows)).toEqual(["a", "b", "c"]);
+    expect(rows.active[1]?.ended).toBe(endedAs);
+    expect(rows.ended).toEqual([]);
+  });
+});
+
+const RUN = RunId.make("run");
+const item = (type: string, status: string, fields: Record<string, unknown> = {}) =>
+  ({
+    item: { id: `${type}-${status}`, runId: RUN, type, status, ...fields },
+  }) as unknown as ThreadStructureVisibleTurnItem;
+
+describe("currentActivity", () => {
+  it("is the last tool still running in this run", () => {
+    const tests = item("command_execution", "running");
+    const rows = [
+      item("file_change", "completed"),
+      tests,
+      item("reasoning", "running"),
+      item("subagent", "running"),
+      item("command_execution", "waiting"),
+      item("command_execution", "running", { runId: "later" }),
+    ];
+    expect(currentActivity(rows, RUN)).toBe(tests);
+    expect(currentActivity([item("command_execution", "completed")], RUN)).toBeNull();
+  });
+});
+
+describe("changedFiles", () => {
+  const edit = (fileName: string, fields: Record<string, unknown> = {}) =>
+    item("file_change", "completed", { fileName, ...fields });
+
+  it("names each file once, and gives line counts only when every edit has them", () => {
+    const files = changedFiles(
+      [
+        edit("/shop/src/Menu.tsx", { additions: 4, deletions: 1 }),
+        edit("/shop/src/menu.css", { additions: 2, deletions: 0 }),
+        edit("src/Menu.tsx", { additions: 3, deletions: 0 }),
+        edit("/shop/src/menu.css"),
+        edit("a", { changes: [{ path: "/shop/web/index.ts" }, { path: "/shop/api/index.ts" }] }),
+        item("file_change", "failed", { fileName: "/shop/broken.ts" }),
+        item("file_change", "completed", { fileName: "/shop/before.ts", runId: "before" }),
+      ],
+      null,
+      RUN,
+      "/shop",
+    );
+    expect(files.shown).toEqual([
+      { path: "src/Menu.tsx", name: "Menu.tsx", lines: { additions: 7, deletions: 1 } },
+      { path: "src/menu.css", name: "menu.css", lines: null },
+      { path: "web/index.ts", name: "web/index.ts", lines: null },
+    ]);
+    expect(files.more).toBe(1);
+  });
+
+  it("takes the counts of a run that ended from its checkpoint", () => {
+    const summary = {
+      files: [{ path: "src/Menu.tsx", kind: "modified", additions: 88, deletions: 2 }],
+      filesTotal: { count: 5, additions: 90, deletions: 3 },
+    } as unknown as ThreadCheckpointSummary;
+    expect(changedFiles([edit("/shop/src/Menu.tsx")], summary, RUN, "/shop")).toEqual({
+      shown: [{ path: "src/Menu.tsx", name: "Menu.tsx", lines: { additions: 88, deletions: 2 } }],
+      more: 4,
+    });
+  });
+});
+
+describe("planInUse", () => {
+  const plan = (runId: string, ...statuses: ReadonlyArray<string>) =>
+    ({
+      runId,
+      steps: statuses.map((status) => ({ status })),
+    }) as unknown as TaskListPlan;
+
+  it("leaves out a plan that an earlier run completed", () => {
+    const done = plan("before", "completed", "completed");
+    expect(planInUse(done, RUN)).toBeNull();
+    expect(planInUse({ ...done, reportedByRunId: RUN }, RUN)).not.toBeNull();
+    expect(planInUse(plan("run", "completed"), RUN)).not.toBeNull();
+    expect(planInUse(plan("before", "completed", "pending"), RUN)).not.toBeNull();
+    expect(planInUse(null, RUN)).toBeNull();
+  });
+});
+
+describe("replyTarget", () => {
+  const requests = (approvals: ReadonlyArray<object>, userInputs: ReadonlyArray<object> = []) =>
+    ({
+      approvals: approvals.map((approval) => ({ createdAt: iso(1), ...approval })),
+      userInputs: userInputs.map((input) => ({ createdAt: iso(1), ...input })),
+    }) as unknown as PendingThreadRequests;
+
+  it("does with a reply what the thread's own message box does", () => {
+    expect(replyTarget(requests([]), null)).toEqual({ kind: "message", requestId: null });
+    expect(replyTarget(requests([{ requestId: "a" }]), null)).toEqual({
+      kind: "redirect",
+      requestId: "a",
+    });
+    expect(
+      replyTarget(
+        requests([
+          { requestId: "b", createdAt: iso(1) },
+          {
+            requestId: "a",
+            createdAt: iso(2),
+            supportsFeedback: true,
+            responseCapability: "live",
+          },
+        ]),
+        null,
+      ),
+    ).toEqual({ kind: "feedback", requestId: "a" });
+    const asked = requests([{ requestId: "a" }], [{ requestId: "q" }]);
+    expect(replyTarget(asked, "q")).toEqual({ kind: "answer", requestId: "q" });
+    expect(replyTarget(asked, null)).toEqual({ kind: "chat", requestId: "q" });
   });
 });

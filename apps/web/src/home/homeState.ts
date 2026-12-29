@@ -191,15 +191,25 @@ const NEXT_KEYS = shortcutConflictKey({ ...plain, key: "u", shiftKey: true });
 
 /** Marks the sidebar row that leads to Home, which keeps focus after a click. */
 export const HOME_ROW_ATTRIBUTE = "data-home-row";
-/** Marks a thread's button on Home, for the arrow keys. */
+/** Marks a thread's button on Home with the thread's key, for the arrow keys. */
 export const HOME_THREAD_ATTRIBUTE = "data-home-thread";
+const threadButtons = () => [
+  ...document.querySelectorAll<HTMLElement>(`[${HOME_THREAD_ATTRIBUTE}]`),
+];
+
+/** Focuses a thread's row on Home, or the first row once that thread has none. */
+export function focusThreadOnHome(key: string) {
+  const buttons = threadButtons();
+  const own = buttons.find((button) => button.getAttribute(HOME_THREAD_ATTRIBUTE) === key);
+  (own ?? buttons[0])?.focus();
+}
 
 /**
  * Moves focus to the next or previous thread on Home, or from the first one back to the message
  * box. False when the key is not Home's to take.
  */
 function moveOnHome(step: 1 | -1): boolean {
-  const buttons = [...document.querySelectorAll<HTMLElement>(`[${HOME_THREAD_ATTRIBUTE}]`)];
+  const buttons = threadButtons();
   const page = buttons[0]?.closest('[data-chat-composer-overlay="true"]');
   const focused = document.activeElement;
   if (!page) return false;
@@ -214,6 +224,8 @@ function moveOnHome(step: 1 | -1): boolean {
     buttons[0]!.focus();
     return true;
   }
+  // In a reply box the arrows move the caret, and in a long text they scroll.
+  if (!focused.matches("button, a")) return false;
   const follows = (button: HTMLElement) =>
     focused.compareDocumentPosition(button) & Node.DOCUMENT_POSITION_FOLLOWING;
   const precedes = (button: HTMLElement) =>

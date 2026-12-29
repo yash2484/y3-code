@@ -1,7 +1,7 @@
 // An in-process environment for app render scenarios: a fetch stub for its HTTP API and a
 // session that answers the shell, thread and config subscriptions from fixtures. Other RPCs
 // stay pending so nothing retries on timers. Everything above the wire is the app's own.
-import { AuthStandardClientScopes } from "@t3tools/contracts/auth";
+import { type AuthEnvironmentScope, AuthStandardClientScopes } from "@t3tools/contracts/auth";
 import {
   EnvironmentId,
   MessageId,
@@ -262,6 +262,8 @@ export interface FakeThread {
   readonly items: ReadonlyArray<OrchestrationV2TurnItem>;
   readonly runtimeRequests?: OrchestrationV2ThreadProjection["runtimeRequests"];
   readonly subagents?: OrchestrationV2ThreadProjection["subagents"];
+  readonly plans?: OrchestrationV2ThreadProjection["plans"];
+  readonly checkpoints?: OrchestrationV2ThreadProjection["checkpoints"];
   /** What the shell says differently, such as a pending request. */
   readonly shell?: Partial<OrchestrationV2ThreadShell>;
 }
@@ -390,10 +392,10 @@ function projectionOf(thread: FakeThread): OrchestrationV2ThreadProjection {
     providerTurns: [],
     runtimeRequests: [...(thread.runtimeRequests ?? [])],
     messages: [],
-    plans: [],
+    plans: [...(thread.plans ?? [])],
     turnItems: [...thread.items],
     checkpointScopes: [],
-    checkpoints: [],
+    checkpoints: [...(thread.checkpoints ?? [])],
     contextHandoffs: [],
     contextTransfers: [],
     visibleTurnItems,
@@ -670,7 +672,7 @@ export function installFakeEnvironment(
       return json({
         authenticated: true,
         auth,
-        scopes: AuthStandardClientScopes,
+        scopes: sessionScopes,
         sessionMethod: "browser-session-cookie",
         expiresAt: "2099-01-01T00:00:00.000Z",
       });
@@ -694,6 +696,31 @@ export function installFakeEnvironment(
     },
   };
 }
+
+let sessionScopes: ReadonlyArray<AuthEnvironmentScope> = AuthStandardClientScopes;
+/** What the session may do from the next time the app asks, until this is called without scopes. */
+export function setFakeScopes(scopes = AuthStandardClientScopes as typeof sessionScopes): void {
+  sessionScopes = scopes;
+}
+
+/** Replaces the threads and sends the change to the app, as the server does when agents move on. */
+export function updateFakeThreads(fixtures: ReadonlyArray<FakeThread>): void {
+  threads = fixtures;
+  publishSnapshots();
+  for (const thread of fixtures) {
+    const subscriber = threadSubscribers.get(thread.id);
+    if (subscriber === undefined) continue;
+    Effect.runSync(
+      Queue.offerAll(subscriber, [
+        { kind: "snapshot", snapshotSequence: sequence, projection: projectionOf(thread) },
+        { kind: "synchronized" },
+      ]),
+    );
+  }
+}
+
+/** Whether the app has this thread's messages open, rather than only its row in the lists. */
+export const isThreadLoaded = (name: string) => threadSubscribers.has(name);
 
 /** Answers the oldest unanswered command with the server's rejection. */
 /** Delivers a live event to the open thread's subscription, as the server streams one. */

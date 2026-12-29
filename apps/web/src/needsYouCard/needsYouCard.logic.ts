@@ -251,6 +251,14 @@ const clip = (text: string) => (text.length > 500 ? `${text.slice(0, 500).trimEn
 
 type CardBase = Pick<CardContent, "who" | "at" | "did" | "typed" | "note">;
 
+export const APPROVAL_QUESTION = {
+  command: msg("Run this command?"),
+  "file-change": msg("Make this file change?"),
+  "file-read": msg("Read this file?"),
+  permission: msg("Allow this?"),
+  "mcp-elicitation": msg("Allow this?"),
+} satisfies Record<ThreadPendingApproval["requestKind"], string>;
+
 function approvalCard(
   base: CardBase,
   status: string,
@@ -294,15 +302,7 @@ function approvalCard(
       status,
       ask: approval.appName
         ? m(msg`${{ app: approval.appName }} asks for permission`)
-        : m(
-            {
-              command: msg("Run this command?"),
-              "file-change": msg("Make this file change?"),
-              "file-read": msg("Read this file?"),
-              permission: msg("Allow this?"),
-              "mcp-elicitation": msg("Allow this?"),
-            }[approval.requestKind],
-          ),
+        : m(APPROVAL_QUESTION[approval.requestKind]),
       code,
       ...(note ? { note } : {}),
       actions: [

@@ -2,20 +2,28 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import {
   type EnvironmentThreadShell,
   resolveThreadWorkingStartedAt,
+  type ThreadStructureVisibleTurnItem,
 } from "@t3tools/client-runtime/state/models";
+import type { ThreadCheckpointSummary } from "@t3tools/client-runtime/state/thread-checkpoints";
+import { repositoryFilePath, turnChanges } from "@t3tools/client-runtime/state/thread-repositories";
+import type { PendingThreadRequests } from "@t3tools/client-runtime/state/thread-requests";
 import {
   hasUnseenCompletion,
   resolveThreadListStatus,
 } from "@t3tools/client-runtime/state/thread-status";
 import { hasUnseenRunFailure } from "@t3tools/client-runtime/state/thread-settled";
+import type { RunId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import { fileDisplayName, workspaceRelativeFilePath } from "@t3tools/shared/path";
 
+import type { FaceMood } from "../faces/faces.logic";
 import {
   collectNeedsYouItems,
   isOpenThread,
   type NeedsYouKind,
   plainText,
 } from "../needsYouCard/needsYouCard.logic";
+import type { TaskListPlan } from "../session-logic";
 
 export type WaitingKind = NeedsYouKind | "finished";
 
@@ -123,10 +131,20 @@ const WORKING = new Set(["working", "waiting", "preparing", ...DISCONNECTED]);
 export const isDisconnected = (thread: EnvironmentThreadShell) =>
   DISCONNECTED.has(resolveThreadListStatus(thread));
 
+/** How the run of an agent that is no longer at work ended. */
+export type EndedAs = "finished" | "failed" | "limited" | "stopped";
+
 /** An agent at work, or stopped until the user answers it. */
 export interface ActiveThread {
   readonly thread: EnvironmentThreadShell;
   readonly waiting: WaitingThread | null;
+  /** Set when its run ended while its row was open, which keeps the row in the list. */
+  readonly ended?: EndedAs;
+}
+
+interface HomeThreads {
+  readonly active: ReadonlyArray<ActiveThread>;
+  readonly ended: ReadonlyArray<WaitingThread>;
 }
 
 /**
@@ -137,7 +155,7 @@ export function homeThreads(
   threads: ReadonlyArray<EnvironmentThreadShell>,
   waiting: ReadonlyArray<WaitingThread>,
   now: number,
-): { readonly active: ReadonlyArray<ActiveThread>; readonly ended: ReadonlyArray<WaitingThread> } {
+): HomeThreads {
   const iso = new Date(now).toISOString();
   const asking = waiting.filter((item) => needsAnswer(item.kind));
   const working = threads
@@ -158,6 +176,61 @@ export function homeThreads(
       .filter((item) => !needsAnswer(item.kind))
       .toSorted((left, right) => right.at - left.at),
   };
+}
+
+export const threadKeyOf = (thread: EnvironmentThreadShell) =>
+  scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
+
+/** The row whose details show, and the rows on screen when it opened. */
+export interface OpenRow {
+  readonly key: string;
+  readonly order: ReadonlyArray<string>;
+}
+
+/**
+ * The rows to show. While one is open it stays listed even if its agent finishes, and no row
+ * moves past another: the page would jump under the user, and moving a text box in it blurs it.
+ */
+export function homeRows(
+  { active, ended }: HomeThreads,
+  open: OpenRow | null,
+  openThread: EnvironmentThreadShell | null,
+): HomeThreads {
+  if (open === null || openThread === null) return { active, ended };
+  const isActive = active.some((item) => threadKeyOf(item.thread) === open.key);
+  const rows = isActive
+    ? active
+    : [...active, { thread: openThread, waiting: null, ended: endedAs(openThread) }];
+  const places = new Map(open.order.map((key, index) => [key, index]));
+  const placeOf = (item: ActiveThread) => places.get(threadKeyOf(item.thread)) ?? places.size;
+  return {
+    active: rows.toSorted((left, right) => placeOf(left) - placeOf(right)),
+    ended: ended.filter((item) => threadKeyOf(item.thread) !== open.key),
+  };
+}
+
+const MOODS: Record<EndedAs, FaceMood> = {
+  finished: "done",
+  failed: "failed",
+  limited: "failed",
+  stopped: "idle",
+};
+/** What the face beside an agent shows. */
+export const moodOf = ({ waiting, ended }: ActiveThread): FaceMood =>
+  ended ? MOODS[ended] : waiting ? "asks" : "working";
+
+function endedAs(thread: EnvironmentThreadShell): EndedAs {
+  const status = resolveThreadListStatus(thread);
+  if (status === "failed" || status === "limited") return status;
+  switch (thread.latestRun?.status) {
+    case "failed":
+      return "failed";
+    case "interrupted":
+    case "cancelled":
+      return "stopped";
+    default:
+      return "finished";
+  }
 }
 
 export const startedAt = (thread: EnvironmentThreadShell) =>
@@ -224,3 +297,133 @@ export function headline(reply: string): string {
   const telling = lines.find((line) => line.split(/\s+/).length >= 4 && !line.endsWith(":"));
   return telling ?? lines[0] ?? "";
 }
+
+const TOOLS = new Set<string>([
+  "command_execution",
+  "file_change",
+  "file_search",
+  "web_search",
+  "dynamic_tool",
+]);
+
+/** The tool an agent's run is on right now. */
+export const currentActivity = (
+  rows: ReadonlyArray<ThreadStructureVisibleTurnItem>,
+  runId: RunId | null,
+): ThreadStructureVisibleTurnItem | null =>
+  rows.findLast(
+    ({ item }) => item.runId === runId && item.status === "running" && TOOLS.has(item.type),
+  ) ?? null;
+
+/** An agent's plan, unless it belongs to an earlier run that completed it. */
+export function planInUse(plan: TaskListPlan | null, runId: RunId | null): TaskListPlan | null {
+  if (plan === null) return null;
+  const isOfThisRun = plan.runId === runId || plan.reportedByRunId === runId;
+  return isOfThisRun || plan.steps.some((step) => step.status !== "completed") ? plan : null;
+}
+
+const MAX_FILES = 3;
+
+export interface ChangedFile {
+  readonly path: string;
+  /** The file's name, with its folder when another file has the same one. */
+  readonly name: string;
+  readonly lines: { readonly additions: number; readonly deletions: number } | null;
+}
+
+/**
+ * The files one run changed. Agents report the files they edit but rarely how many lines, which
+ * are known once the run ends and `checkpoint` compares the folder with how it was before.
+ */
+export function changedFiles(
+  rows: ReadonlyArray<ThreadStructureVisibleTurnItem>,
+  checkpoint: ThreadCheckpointSummary | null,
+  runId: RunId | null,
+  root: string | null,
+): { readonly shown: ReadonlyArray<ChangedFile>; readonly more: number } {
+  const files = new Map<string, ChangedFile["lines"]>();
+  let count = 0;
+  if (checkpoint !== null) {
+    const { rootFiles, repositories, totals } = turnChanges(checkpoint);
+    for (const file of rootFiles) files.set(file.path, file);
+    for (const { relativePath, files: changed, name } of repositories) {
+      for (const file of changed) {
+        files.set(repositoryFilePath(relativePath ?? name, file.path), file);
+      }
+    }
+    count = totals.count;
+  } else {
+    for (const { item } of rows) {
+      if (item.type !== "file_change" || item.runId !== runId || item.status !== "completed") {
+        continue;
+      }
+      const paths = item.changes?.length
+        ? item.changes.map((change) => change.path)
+        : [item.fileName];
+      for (const raw of paths) {
+        const path = workspaceRelativeFilePath(raw, root) ?? raw;
+        const before = files.has(path) ? files.get(path)! : { additions: 0, deletions: 0 };
+        const isCounted =
+          before !== null &&
+          paths.length === 1 &&
+          item.additions !== undefined &&
+          item.deletions !== undefined;
+        files.set(
+          path,
+          isCounted
+            ? {
+                additions: before.additions + item.additions!,
+                deletions: before.deletions + item.deletions!,
+              }
+            : null,
+        );
+      }
+    }
+    count = files.size;
+  }
+  const names = [...files.keys()].map(fileDisplayName);
+  const shown = [...files].slice(0, MAX_FILES).map(([path, lines], index): ChangedFile => {
+    const name = names[index]!;
+    return {
+      path,
+      name:
+        names.indexOf(name) === names.lastIndexOf(name)
+          ? name
+          : path.split(/[\\/]/).slice(-2).join("/"),
+      lines: lines && { additions: lines.additions, deletions: lines.deletions },
+    };
+  });
+  return { shown, more: count - shown.length };
+}
+
+/**
+ * What sending a reply does, which is what the thread's own message box would do: answer an open
+ * question, decline an approval and say what to do instead, or send a message.
+ */
+export interface ReplyTarget {
+  readonly kind: "message" | "answer" | "feedback" | "redirect" | "chat";
+  /** The request the text replies to. */
+  readonly requestId: string | null;
+}
+
+/** `typedRequestId` is the question a typed answer fits; any other is only for the chat. */
+export function replyTarget(
+  requests: PendingThreadRequests,
+  typedRequestId: string | null,
+): ReplyTarget {
+  const [question] = oldestFirst(requests.userInputs);
+  if (question) {
+    const { requestId } = question;
+    return { kind: requestId === typedRequestId ? "answer" : "chat", requestId };
+  }
+  const [approval] = oldestFirst(requests.approvals);
+  if (approval) {
+    const { requestId, supportsFeedback, responseCapability } = approval;
+    const takesFeedback = supportsFeedback && responseCapability === "live";
+    return { kind: takesFeedback ? "feedback" : "redirect", requestId };
+  }
+  return { kind: "message", requestId: null };
+}
+
+export const oldestFirst = <T extends { readonly createdAt: string }>(items: ReadonlyArray<T>) =>
+  items.toSorted((left, right) => left.createdAt.localeCompare(right.createdAt));
