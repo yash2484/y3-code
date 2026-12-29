@@ -90,8 +90,7 @@ export function AgentReply(props: {
     appAtomRegistry.update(repliesAtom, (all) => {
       const next = { ...(all[key] ?? emptyReply), ...change };
       if (next.text || next.isSending || next.error) return { ...all, [key]: next };
-      const { [key]: _removed, ...rest } = all;
-      return rest;
+      return Object.fromEntries(Object.entries(all).filter(([other]) => other !== key));
     });
   const reason = isDenied
     ? gt`This connection cannot change threads.`

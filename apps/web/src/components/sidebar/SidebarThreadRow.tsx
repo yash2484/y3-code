@@ -172,6 +172,11 @@ import { useOwnerWindow } from "~/lib/ownerWindow";
 import { visibleClock } from "~/lib/visibleClock";
 import { useThreadHasUnsentDraft } from "../../composerDraftStore";
 import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
+import { showsFace } from "../../faces/faces.logic";
+import { useFaceMode } from "../../faces/faceSetting";
+import { ThreadFace } from "../../faces/ThreadFace";
+import { LiveThread, useLiveThread } from "../../sidebarAgents/LiveThread";
+import { isLiveMood, rowMood } from "../../sidebarAgents/rowMood.logic";
 
 // The fields thread rows show. Provider status pushes refresh `checkedAt`,
 // status and auth on every provider; leaving those out keeps each
@@ -320,6 +325,7 @@ export function SidebarProviderStack(props: {
 
 function SidebarThreadTooltip({
   thread,
+  workspaceRoot,
   project,
   projectIconFallbacks,
   projectDisplayName,
@@ -335,6 +341,7 @@ function SidebarThreadTooltip({
   terminalProcessCount,
 }: {
   thread: SidebarThreadSummary;
+  workspaceRoot: string | null;
   project: ProjectFaviconProject | null;
   projectIconFallbacks: ReadonlyArray<ProjectFaviconProject>;
   projectDisplayName: string | null;
@@ -358,12 +365,20 @@ function SidebarThreadTooltip({
     .filter((instanceId) => instanceId !== modelInstanceId)
     .map((instanceId) => providerEntryByInstanceId.get(instanceId)?.displayName ?? instanceId);
   const supportsMultiplePullRequests = useSupportsMultiplePullRequests(thread.environmentId);
+  const liveThread = useLiveThread(thread);
   const gt = useGT();
   const m = useMessages();
   return (
     <>
       <ThreadHoverCard
+        // The popup is shared, so moving to another row must not keep this thread's state.
+        key={scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id))}
         title={thread.title}
+        live={
+          liveThread ? (
+            <LiveThread item={liveThread} root={thread.worktreePath ?? workspaceRoot} />
+          ) : null
+        }
         footer={
           supportsMultiplePullRequests &&
           thread.pullRequests.some((link) => link.source !== "stack-dismissed") ? (
@@ -1137,6 +1152,9 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     isSelected,
   });
   const isWokeStatus = topStatus?.icon === "woke";
+  const mood = rowMood({ status, isUnread, lastRun: thread.latestRun?.status });
+  const { mode: faceMode } = useFaceMode();
+  const hasFace = showsFace(faceMode, mood);
 
   const branchMismatch = resolveLocalCheckoutBranchMismatch({
     effectiveEnvMode: thread.worktreePath === null ? "local" : "worktree",
@@ -1162,6 +1180,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const detailsTooltip = (
     <SidebarThreadTooltip
       thread={checkoutThread}
+      workspaceRoot={props.project?.workspaceRoot ?? null}
       project={props.project}
       projectIconFallbacks={projectIconFallbacks}
       projectDisplayName={props.projectDisplayName}
@@ -1653,10 +1672,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   ) : topStatus ? (
     <ThreadTopStatusLabel topStatus={topStatus} status={status} thread={thread} />
   ) : null;
+  // On a card that names the project, the face takes the place of its icon.
+  const faceNamesProject =
+    hasFace &&
+    variant === "card" &&
+    props.projectDisplayName !== null &&
+    !props.layout.hidden.some((token) => token.id === "projectName");
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
-        return projectFavicon;
+        return faceNamesProject ? null : projectFavicon;
       case "projectName":
         return props.projectDisplayName ? (
           <span
@@ -1844,6 +1869,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   );
   const middleFolds = resolvedLines.middle === null;
   const bottomFolds = resolvedLines.bottom === null;
+  const hasOneLine = middleFolds && bottomFolds && !titleWraps;
   const tokensFor = (line: "top" | "middle" | "bottom") => resolvedLines[line] ?? [];
   // A time that ends the top line sits in the status slot, where hover swaps it for row controls.
   // Read from the layout: agents folded in from another line join after it.
@@ -1949,6 +1975,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         ) : null}
         <ThreadHoverCardTrigger
           card={detailsTooltip}
+          selectable={isLiveMood(mood)}
+          holdPositionOnExit
           disabled={
             isRenaming ||
             snoozeMenuOpen ||
@@ -1994,6 +2022,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         >
           {/* `contents` keeps one-line rows a single flex row. */}
           <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
+            {hasFace ? (
+              <ThreadFace
+                seed={thread.id}
+                mood={mood}
+                className={cn(
+                  "size-[22px]",
+                  // Beside the title, which stays in line with the folder's name.
+                  inFolder && !outline && "-ms-[26px] me-[calc(4px-0.625rem)]",
+                )}
+              />
+            ) : null}
             {inFolder || !shows("projectIcon") ? null : (
               <span
                 className={cn(
@@ -2196,6 +2235,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     >
       <ThreadHoverCardTrigger
         card={detailsTooltip}
+        selectable={isLiveMood(mood)}
+        holdPositionOnExit
         disabled={
           isRenaming || snoozeMenuOpen || props.isMenuOpen || sortable?.isDragging || props.preview
         }
@@ -2227,8 +2268,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           className={cn(
             "relative z-10 px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
             titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
+            hasFace && "ps-(--face-end)",
           )}
-          style={{ "--sidebar-card-height": cardHeight } as CSSProperties}
+          style={
+            {
+              "--sidebar-card-height": cardHeight,
+              "--face-end": `calc(var(--sidebar-row-content-inset) + ${hasOneLine ? 30 : 42}px)`,
+            } as CSSProperties
+          }
         >
           <div
             className={cn(
@@ -2366,6 +2413,19 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           )}
           {metaLine}
         </div>
+        {hasFace ? (
+          <ThreadFace
+            seed={thread.id}
+            mood={mood}
+            // Centered on the lines beside it, on a whole pixel so its cells stay sharp.
+            className={cn(
+              "absolute z-10 start-(--sidebar-row-content-inset)",
+              hasOneLine
+                ? "top-[calc(var(--sidebar-content-inset)+round(down,(1.25rem-22px)/2,1px))] size-[22px]"
+                : "top-[calc(var(--sidebar-content-inset)+round(down,(2.75rem-33px)/2,1px))]",
+            )}
+          />
+        ) : null}
       </ThreadHoverCardTrigger>
     </li>
   );
@@ -2468,6 +2528,11 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
     threadId: thread.id,
   });
   const terminalStatus = terminalStatusFromRunningIds(runningTerminalIds, messages);
+  const mood = rowMood({
+    status: resolveThreadListRowStatus(thread),
+    isUnread: false,
+    lastRun: undefined,
+  });
   const [isFileDragOver, setIsFileDragOver] = useState(false);
   const onFileDropThreads = props.onFileDropThreads;
   const fileDropHandlers = makeWorkspaceFileDropHandlers({
@@ -2488,6 +2553,7 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
         card={
           <SidebarThreadTooltip
             thread={checkoutThread}
+            workspaceRoot={props.project?.workspaceRoot ?? null}
             project={props.project}
             projectIconFallbacks={projectIconFallbacks}
             projectDisplayName={props.projectDisplayName}
@@ -2503,6 +2569,8 @@ export const SidebarSearchResultRow = memo(function SidebarSearchResultRow(props
             terminalProcessCount={runningTerminalIds.length}
           />
         }
+        selectable={isLiveMood(mood)}
+        holdPositionOnExit
         render={
           <button
             ref={rowRef}

@@ -1,16 +1,9 @@
 import { useAtomValue } from "@effect/atom-react";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/models";
-import {
-  formatSubagentDisplayTitle,
-  subagentCardPreview,
-} from "@t3tools/client-runtime/state/subagent-display";
 import { turnHasChanges } from "@t3tools/client-runtime/state/thread-repositories";
 import { isCompleteTurnItemRow } from "@t3tools/client-runtime/state/threads";
-import { workEntryIconName } from "@t3tools/client-runtime/work-log/entry-icon";
 import {
   isOrchestrationV2WorkActive,
-  type OrchestrationV2ProjectedTurnItem,
-  type OrchestrationV2Subagent,
   orchestrationV2SubagentDisplayStatus,
 } from "@t3tools/contracts/orchestrationV2";
 import { type Msg, msg, part, plural, T, useGT, useMessages } from "gt-react";
@@ -18,29 +11,24 @@ import { CheckIcon, CircleDotIcon, CircleIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { DiffStatLabel } from "../components/chat/DiffStatLabel";
-import { workEntryDisplayLabel } from "../components/chat/MessagesTimeline.logic";
-import { ToolActivityIconView } from "../components/chat/TimelineToolActivityIcon";
-import { type FaceMode, showsFace } from "../faces/faces.logic";
-import { ThreadFace } from "../faces/ThreadFace";
+import type { FaceMode } from "../faces/faces.logic";
 import { cn } from "../lib/utils";
-import {
-  deriveTimelineEntriesFromVisibleTurnItems,
-  findLatestTaskList,
-  type TaskListPlan,
-} from "../session-logic";
+import { findLatestTaskList, type TaskListPlan } from "../session-logic";
 import { useThreadCheckpointSummaries } from "../state/entities";
 import { environmentThreadDetails } from "../state/threads";
 import { AgentAsk } from "./AgentAsk";
+import { Activity, Subagents } from "./AgentProgress";
 import { AgentReply } from "./AgentReply";
 import {
   type ActiveThread,
   changedFiles,
   currentActivity,
   currentRunId,
-  headline,
   planInUse,
+  threadKeyOf,
 } from "./home.logic";
 import { refOf } from "./homeParts";
+import { focusThreadOnHome } from "./homeState";
 
 /** What an open agent asks, does and changed. Mounted only while its row is open. */
 export function AgentDetails(props: {
@@ -83,7 +71,12 @@ export function AgentDetails(props: {
           <T>Loading what it is doing</T>
         </p>
       ) : null}
-      <AgentAsk item={item} requests={requests} />
+      <AgentAsk
+        item={item}
+        requests={requests}
+        hasReplyBox
+        onAnswered={() => focusThreadOnHome(threadKeyOf(thread))}
+      />
       {activity !== null && isCompleteTurnItemRow(activity) ? (
         <Section title={<T>Right now</T>} isWide>
           <Activity row={activity} root={root} />
@@ -138,34 +131,6 @@ const Section = (props: {
   </section>
 );
 
-function Activity(props: {
-  readonly row: OrchestrationV2ProjectedTurnItem;
-  readonly root: string | null;
-}) {
-  const m = useMessages();
-  const [entry] = deriveTimelineEntriesFromVisibleTurnItems({
-    visibleTurnItems: [props.row],
-    optimisticMessages: [],
-    resolve: m,
-  });
-  if (entry?.kind !== "work") return null;
-  return (
-    <p className="flex items-start gap-2 text-sm">
-      <span className="flex h-lh items-center">
-        <ToolActivityIconView
-          icon={undefined}
-          fallbackName={workEntryIconName(entry.entry)}
-          className="size-3.5 shrink-0"
-          muted
-        />
-      </span>
-      <span className="wrap-anywhere line-clamp-3 min-w-0">
-        {workEntryDisplayLabel(entry.entry, props.root ?? undefined, m)}
-      </span>
-    </p>
-  );
-}
-
 const STEP_LABEL = {
   pending: msg({ context: "task step that has not started" })`Pending`,
   running: msg("Running"),
@@ -211,24 +176,3 @@ function Plan({ plan }: { readonly plan: TaskListPlan }) {
     </ul>
   );
 }
-
-const Subagents = (props: {
-  readonly working: ReadonlyArray<OrchestrationV2Subagent>;
-  readonly faces: FaceMode;
-}) => (
-  <ul className="flex flex-col gap-1 text-sm">
-    {props.working.map((subagent) => (
-      <li key={subagent.id} className="flex items-center gap-2.5">
-        {showsFace(props.faces, "working") ? (
-          <ThreadFace seed={subagent.id} mood="working" className="size-[22px]" />
-        ) : null}
-        <span className="max-w-[60%] shrink-0 truncate">
-          {formatSubagentDisplayTitle(subagent.title ?? headline(subagent.prompt))}
-        </span>
-        <span className="min-w-0 truncate text-muted-foreground">
-          {subagentCardPreview({ status: "running", progress: subagent.progress })}
-        </span>
-      </li>
-    ))}
-  </ul>
-);

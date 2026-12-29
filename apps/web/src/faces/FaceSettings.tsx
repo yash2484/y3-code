@@ -28,7 +28,7 @@ export function FaceSettings() {
   return (
     <SettingsRow
       {...searchableSetting("thread-faces")}
-      description={gt`Small pixel faces beside threads. Their eyes show what the agent is doing.`}
+      description={gt`Small pixel faces beside threads, on Home and in the sidebar. Their eyes show what the agent is doing.`}
       resetAction={
         mode !== DEFAULT_FACE_MODE ? (
           <SettingResetButton

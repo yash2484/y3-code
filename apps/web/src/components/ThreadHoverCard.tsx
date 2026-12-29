@@ -37,22 +37,40 @@ export function ThreadHoverCardTrigger({
 
 export function ThreadHoverCard({
   title,
+  live,
   children,
   footer,
 }: {
   title: string;
+  /** What its agent does and asks. The card then stays inside the window, and its parts scroll. */
+  live?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
 }) {
   return (
-    <div className="flex min-w-0 max-w-80 flex-col gap-2 px-1 py-2">
+    <div
+      data-thread-hover-card
+      data-testid="thread-hover-card"
+      className={cn(
+        "flex min-w-0 max-w-80 flex-col gap-2 px-1 py-2",
+        live && "max-h-[calc(var(--available-height)-0.75rem)] w-75",
+      )}
+    >
       <div
-        className="min-w-0 truncate text-xs leading-tight font-medium text-foreground"
+        className="min-w-0 shrink-0 truncate text-xs leading-tight font-medium text-foreground"
         dir={textDirection(title)}
       >
         {title}
       </div>
-      <div className="grid gap-1.5 pl-0.5 text-xs text-muted-foreground">{children}</div>
+      {live}
+      <div
+        className={cn(
+          "grid gap-1.5 pl-0.5 text-xs text-muted-foreground",
+          live && "min-h-0 shrink-[9999] overflow-y-auto border-border/60 border-t pt-2",
+        )}
+      >
+        {children}
+      </div>
       {footer}
     </div>
   );

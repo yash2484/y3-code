@@ -367,6 +367,15 @@ export function SharedTooltipProvider({ children }: { children: ReactNode }) {
         if (pending.current?.anchor === anchor) clearTimer();
         if (current.current?.anchor === anchor && current.current.open) {
           current.current.positionAnchor?.freeze();
+          // Its row may leave the list because of what was pressed in the popup, which then still
+          // has something to say. Leaving the popup closes it.
+          if (
+            current.current.selectable &&
+            !anchor.isConnected &&
+            popupRef.current?.matches(":hover")
+          ) {
+            return;
+          }
           commit({ ...current.current, open: false });
         }
       },

@@ -25,15 +25,18 @@ import { readEnvironment, useEnvironmentConnected } from "../state/environments"
 import { useEnvironmentScope } from "../state/session";
 import { environmentThreadDetails, threadEnvironment } from "../state/threads";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
-import { type ActiveThread, oldestFirst, threadKeyOf } from "./home.logic";
+import { type ActiveThread, oldestFirst } from "./home.logic";
 import { FOCUS_RING, refOf, ROW_HOVER } from "./homeParts";
-import { focusThreadOnHome } from "./homeState";
 import { questionCardOf } from "./questionCard";
 
 /** What the agent is stopped at, with the answers it takes from here. */
 export function AgentAsk(props: {
   readonly item: ActiveThread;
   readonly requests: PendingThreadRequests | null;
+  /** Whether an answer in words can be given beside this. */
+  readonly hasReplyBox?: boolean;
+  /** Runs once an answer was sent and the focus was on the buttons that sent it, or nowhere. */
+  readonly onAnswered?: () => void;
 }) {
   const { item, requests } = props;
   const m = useMessages();
@@ -48,12 +51,12 @@ export function AgentAsk(props: {
   const [question] = oldestFirst(requests?.userInputs ?? []);
   if (question) {
     const card = questionCardOf(item, requests, m);
-    return card ? (
+    return card && (props.hasReplyBox || card.content.actions.length > 0) ? (
       <Question
         key={question.requestId}
         card={card}
         threadRef={threadRef}
-        threadKey={threadKeyOf(item.thread)}
+        onAnswered={props.onAnswered}
       />
     ) : (
       <Ask title={question.questions.length === 1 ? question.questions[0]!.question : undefined}>
@@ -67,22 +70,27 @@ export function AgentAsk(props: {
       key={approval.requestId}
       approval={approval}
       threadRef={threadRef}
-      threadKey={threadKeyOf(item.thread)}
+      onAnswered={props.onAnswered}
     />
   ) : null;
 }
 
 const Ask = (props: {
   readonly title?: ReactNode;
-  readonly children: ReactNode;
+  readonly children?: ReactNode;
+  /** The answers and what came of them, which stay in view where the height is limited. */
+  readonly answers?: ReactNode;
   readonly ref?: RefObject<HTMLElement | null>;
 }) => (
   <section
     ref={props.ref}
-    className="flex min-w-0 max-w-prose flex-col items-start gap-2 text-sm *:max-w-full @2xl:col-span-full"
+    className="flex min-h-0 min-w-0 max-w-prose flex-col items-start gap-2 text-sm *:max-w-full @2xl:col-span-full"
   >
-    {props.title ? <h3 className="wrap-anywhere font-medium">{props.title}</h3> : null}
-    {props.children}
+    <div className="flex min-h-0 flex-col items-start gap-2 overflow-y-auto *:max-w-full">
+      {props.title ? <h3 className="wrap-anywhere font-medium">{props.title}</h3> : null}
+      {props.children}
+    </div>
+    {props.answers}
   </section>
 );
 
@@ -92,7 +100,11 @@ const useCanAnswer = (threadRef: ScopedThreadRef) => {
   return useEnvironmentConnected(threadRef.environmentId) && canOperate;
 };
 
-function useAnswer(threadKey: string, threadRef: ScopedThreadRef, fallback: string) {
+function useAnswer(
+  threadRef: ScopedThreadRef,
+  fallback: string,
+  onAnswered: (() => void) | undefined,
+) {
   const m = useMessages();
   const gt = useGT();
   const busy = useRef(false);
@@ -131,7 +143,7 @@ function useAnswer(threadKey: string, threadRef: ScopedThreadRef, fallback: stri
     // the focus. Text the user has begun meanwhile does.
     const focused = document.activeElement;
     if (focused === null || focused === document.body || sectionRef.current?.contains(focused)) {
-      focusThreadOnHome(threadKey);
+      onAnswered?.();
     }
     return result;
   };
@@ -141,7 +153,7 @@ function useAnswer(threadKey: string, threadRef: ScopedThreadRef, fallback: stri
 function Approval(props: {
   readonly approval: ThreadPendingApproval;
   readonly threadRef: ScopedThreadRef;
-  readonly threadKey: string;
+  readonly onAnswered: (() => void) | undefined;
 }) {
   const { approval, threadRef } = props;
   const { environmentId, threadId } = threadRef;
@@ -152,9 +164,9 @@ function Approval(props: {
     reportFailure: false,
   });
   const { sectionRef, isSending, error, send } = useAnswer(
-    props.threadKey,
     threadRef,
     gt`Failed to submit approval decision.`,
+    props.onAnswered,
   );
   return (
     <Ask
@@ -162,6 +174,26 @@ function Approval(props: {
       title={m(
         approval.pushHooks ? PUSH_HOOKS_APPROVAL_QUESTION : APPROVAL_QUESTION[approval.requestKind],
       )}
+      answers={
+        <>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            <ComposerPendingApprovalActions
+              environmentId={environmentId}
+              requestId={approval.requestId}
+              isResponding={isSending}
+              canRespond={approval.responseCapability === "live"}
+              disabled={!canAnswer}
+              options={approval.options}
+              onRespondToApproval={(requestId, decision) =>
+                send(requestId, () =>
+                  respond({ environmentId, input: { threadId, requestId, decision } }),
+                )
+              }
+            />
+          </div>
+          <Failure text={error} />
+        </>
+      }
     >
       {approval.pushHooks ? (
         <PushHooksApprovalDetails pushHooks={approval.pushHooks} />
@@ -184,22 +216,6 @@ function Approval(props: {
           {fullAccessOverrideExplanation(approval.fullAccessOverride, m)}
         </p>
       ) : null}
-      <div className="flex flex-wrap gap-2">
-        <ComposerPendingApprovalActions
-          environmentId={environmentId}
-          requestId={approval.requestId}
-          isResponding={isSending}
-          canRespond={approval.responseCapability === "live"}
-          disabled={!canAnswer}
-          options={approval.options}
-          onRespondToApproval={(requestId, decision) =>
-            send(requestId, () =>
-              respond({ environmentId, input: { threadId, requestId, decision } }),
-            )
-          }
-        />
-      </div>
-      <Failure text={error} />
     </Ask>
   );
 }
@@ -207,7 +223,7 @@ function Approval(props: {
 function Question(props: {
   readonly card: NeedsYouCard;
   readonly threadRef: ScopedThreadRef;
-  readonly threadKey: string;
+  readonly onAnswered: (() => void) | undefined;
 }) {
   const { card, threadRef } = props;
   const { environmentId, threadId } = threadRef;
@@ -217,51 +233,57 @@ function Question(props: {
     reportFailure: false,
   });
   const { sectionRef, isSending, error, send } = useAnswer(
-    props.threadKey,
     threadRef,
     gt`Could not send the answer.`,
+    props.onAnswered,
   );
   const { ask, actions } = card.content;
   return (
-    <Ask ref={sectionRef} title={ask}>
-      {actions.length > 0 ? (
-        <ul className="flex w-full flex-col gap-1.5">
-          {actions.map(({ id, label, detail }) => (
-            <li key={id}>
-              <button
-                type="button"
-                disabled={!canAnswer || isSending}
-                className={cn(
-                  "wrap-anywhere w-full rounded-lg border border-foreground/10 px-3 py-2 text-start disabled:pointer-events-none disabled:opacity-64",
-                  FOCUS_RING,
-                  ROW_HOVER,
-                )}
-                onClick={() => {
-                  const answer = card.answer(id, null);
-                  if (answer?.type !== "question") return;
-                  const { requestId, answers } = answer;
-                  void send(requestId, () =>
-                    respond({ environmentId, input: { threadId, requestId, answers } }),
-                  );
-                }}
-              >
-                {label}
-                {detail && detail !== label ? (
-                  <span className="block text-muted-foreground">{detail}</span>
-                ) : null}
-              </button>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-      <Failure text={error} />
-    </Ask>
+    <Ask
+      ref={sectionRef}
+      title={ask}
+      answers={
+        <>
+          {actions.length > 0 ? (
+            <ul className="flex min-h-0 w-full flex-col gap-1.5 overflow-y-auto">
+              {actions.map(({ id, label, detail }) => (
+                <li key={id}>
+                  <button
+                    type="button"
+                    disabled={!canAnswer || isSending}
+                    className={cn(
+                      "wrap-anywhere w-full rounded-lg border border-foreground/10 px-3 py-2 text-start disabled:pointer-events-none disabled:opacity-64",
+                      FOCUS_RING,
+                      ROW_HOVER,
+                    )}
+                    onClick={() => {
+                      const answer = card.answer(id, null);
+                      if (answer?.type !== "question") return;
+                      const { requestId, answers } = answer;
+                      void send(requestId, () =>
+                        respond({ environmentId, input: { threadId, requestId, answers } }),
+                      );
+                    }}
+                  >
+                    {label}
+                    {detail && detail !== label ? (
+                      <span className="block text-muted-foreground">{detail}</span>
+                    ) : null}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <Failure text={error} />
+        </>
+      }
+    />
   );
 }
 
 const Failure = ({ text }: { readonly text: string | null }) =>
   text === null ? null : (
-    <p role="alert" className="wrap-anywhere text-destructive-foreground">
+    <p role="alert" className="wrap-anywhere min-h-lh overflow-y-auto text-destructive-foreground">
       {text}
     </p>
   );

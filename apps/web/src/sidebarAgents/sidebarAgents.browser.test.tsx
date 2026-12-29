@@ -1,0 +1,388 @@
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { RuntimeRequestId, TurnItemId } from "@t3tools/contracts/baseSchemas";
+import type {
+  OrchestrationV2RuntimeRequest,
+  OrchestrationV2TurnItem,
+} from "@t3tools/contracts/orchestrationV2";
+import type * as Context from "effect/Context";
+import { page, userEvent } from "vite-plus/test/browser";
+import { expect, it, vi } from "vite-plus/test";
+
+import "~/index.css";
+import "~/components/ChatView";
+import { __setClientSettingsForTests, getClientSettings } from "~/hooks/useSettings";
+import { useThreadSelectionStore } from "~/threadSelectionStore";
+import { approval, busy, finished, question, readOnlyAccess, tool } from "../../test/fakeAgents";
+import {
+  dispatchedCommands,
+  ENVIRONMENT_ID,
+  type FakeDriver,
+  type FakeThread,
+  installFakeEnvironment,
+  isThreadLoaded,
+  rejectPendingCommand,
+  threadWithHistory,
+  updateFakeThreads,
+} from "../../test/fakeEnvironment";
+import { openApp } from "../../test/openApp";
+
+// The socket is the only fake layer, as in the other tests that open the whole app.
+// oxlint-disable-next-line t3code/no-mock-soup-in-tests -- openApp has no other way to take a fake connection.
+vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (importOriginal) => {
+  const [actual, { fakeDriver }, Layer] = await Promise.all([
+    importOriginal<{ readonly ConnectionDriver: Context.Key<unknown, FakeDriver> }>(),
+    import("../../test/fakeEnvironment"),
+    import("effect/Layer"),
+  ]);
+  return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
+});
+
+const PROJECT_ICON = ".size-4";
+const FACES = "t3code:thread-faces:v1";
+function setup(faces?: "all" | "active" | "none"): Disposable {
+  localStorage.removeItem(FACES);
+  if (faces) localStorage.setItem(FACES, JSON.stringify(faces));
+  return { [Symbol.dispose]: () => localStorage.removeItem(FACES) };
+}
+
+const rowOf = (name: string) =>
+  page.elementLocator(
+    document.querySelector<HTMLElement>(
+      `[data-sidebar-row="${scopedThreadKey(scopeThreadRef(ENVIRONMENT_ID, name as never))}"]`,
+    )!,
+  );
+const faceOf = (name: string) => rowOf(name).element().querySelector<SVGElement>("[data-mood]");
+const cardElement = () => document.querySelector<HTMLElement>("[data-thread-hover-card]");
+const card = page.getByTestId("thread-hover-card");
+const inCard = {
+  text: (text: string | RegExp) => card.getByText(text),
+  // The card is described by its row, so it is hidden from assistive technology.
+  button: (name: string | RegExp) =>
+    card.getByRole("button", {
+      name,
+      includeHidden: true,
+      ...(typeof name === "string" ? { exact: true } : {}),
+    }),
+};
+const answers = () =>
+  dispatchedCommands().filter((command) => command.type === "runtime-request.respond");
+
+/** Working threads are listed with the others here. By default a closed section holds them. */
+async function openSidebar(
+  settings: Partial<ReturnType<typeof getClientSettings>> = {},
+  path = "/",
+) {
+  await page.viewport(1280, 860);
+  return openApp(path, () =>
+    __setClientSettingsForTests({
+      ...getClientSettings(),
+      sidebarWorkingShelfEnabled: false,
+      ...settings,
+    }),
+  );
+}
+async function openCard(name: string) {
+  await vi.waitFor(() => rowOf(name));
+  await rowOf(name).hover();
+  await vi.waitFor(() => expect(cardElement()?.textContent).toContain(`Thread ${name}`));
+}
+
+/** The same agent, stopped at another command. */
+function asksInstead(thread: FakeThread, command: string): FakeThread {
+  const id = RuntimeRequestId.make(`${thread.id}-second`);
+  const request = thread.shell!.pendingRuntimeRequest!;
+  return {
+    ...thread,
+    shell: { ...thread.shell, pendingRuntimeRequest: { ...request, id } },
+    items: [
+      ...thread.items.slice(0, -1),
+      {
+        ...thread.items.at(-1)!,
+        id: TurnItemId.make(`${thread.id}-second`),
+        requestId: id,
+        prompt: command,
+      } as unknown as OrchestrationV2TurnItem,
+    ],
+    runtimeRequests: [
+      { ...thread.runtimeRequests![0]!, id } as unknown as OrchestrationV2RuntimeRequest,
+    ],
+  };
+}
+
+const working = (name: string): FakeThread => {
+  const agent = busy(name, "The new menu works on phones.");
+  return {
+    ...agent,
+    items: [
+      ...agent.items,
+      ...["Menu.tsx", "menu.css"].map((path) =>
+        tool(agent, path, "file_change", { fileName: path }),
+      ),
+      tool(agent, "tests", "command_execution", {
+        status: "running",
+        completedAt: null,
+        input: "vp test menu",
+        description: "Test the menu",
+      }),
+    ],
+    subagents: ["One", "Two", "Three", "Four", "Five"].map((id) => ({
+      ...agent.subagents![0]!,
+      id,
+      title: `Subagent: ${id}`,
+      progress: `${id} progress`,
+    })) as unknown as NonNullable<FakeThread["subagents"]>,
+  };
+};
+
+const buttonTop = (name: string) => inCard.button(name).element().getBoundingClientRect().top;
+
+it.each([
+  { faces: undefined, moods: ["working", "asks", "done", "idle"] },
+  { faces: "active", moods: ["working", "asks", undefined, undefined] },
+  { faces: "none", moods: [undefined, undefined, undefined, undefined] },
+] as const)("shows faces on cards by the setting: $faces", async ({ faces, moods }) => {
+  using _faces = setup(faces);
+  using _environment = installFakeEnvironment([
+    busy("camera", "The lens works."),
+    approval("login", 3),
+    finished(busy("report", "Writing."), "It is ready."),
+    threadWithHistory("docs", 1),
+  ]);
+  await using _app = await openSidebar();
+  const names = ["camera", "login", "report", "docs"];
+  await vi.waitFor(() => names.forEach((name) => rowOf(name)));
+
+  expect(names.map((name) => faceOf(name)?.dataset.mood)).toEqual(moods);
+  for (const name of names) {
+    const row = rowOf(name).element();
+    // The project's name is on the card, so a face takes the place of its icon.
+    expect(row.querySelectorAll(PROJECT_ICON)).toHaveLength(faceOf(name) ? 0 : 1);
+    // Three lines, as without faces.
+    expect(row.getBoundingClientRect().height).toBe(78);
+  }
+});
+
+it.each([
+  {
+    row: "a card of one line without the project's name",
+    settings: {
+      sidebarRowLayout: {
+        top: ["projectIcon", "title", "time"],
+        middle: [],
+        bottom: [],
+        hidden: ["projectName", "environment", "agents"],
+      },
+    },
+    icons: 1,
+  },
+  { row: "a row in its project's folder", settings: { boringSidebarEnabled: true }, icons: 0 },
+])("shows a small face on $row", async ({ settings, icons }) => {
+  using _faces = setup();
+  using _environment = installFakeEnvironment([busy("camera", "The lens works.")]);
+  await using _app = await openSidebar(settings);
+  await vi.waitFor(() => {
+    const row = rowOf("camera").element();
+    expect(row.querySelectorAll(PROJECT_ICON)).toHaveLength(icons);
+    expect(row.getBoundingClientRect().height).toBe(36);
+    expect(faceOf("camera")!.getBoundingClientRect().width).toBe(22);
+  });
+});
+
+it("approves the thread whose card is open, and stays open to show what comes next", async () => {
+  using _faces = setup();
+  let isHeld = true;
+  const gate = approval("gate", 3);
+  const other = approval("other", 9);
+  using _environment = installFakeEnvironment([gate, other], {
+    acceptCommands: true,
+    holdCommand: () => isHeld,
+  });
+  await using app = await openSidebar({ sidebarWorkingShelfEnabled: true });
+  const place = app.router.state.location.pathname;
+  const messageBox = page.getByRole("main").getByRole("textbox").first();
+  await messageBox.click();
+  await openCard("gate");
+  await expect.element(inCard.text("git push origin gate")).toBeVisible();
+
+  await inCard.button("Approve").click();
+  await expect.element(inCard.button("Approve")).toBeDisabled();
+  isHeld = false;
+  await rejectPendingCommand("The agent has already stopped.");
+  await expect.element(inCard.text("The agent has already stopped.")).toBeVisible();
+  await inCard.button("Approve").click();
+  await vi.waitFor(() =>
+    expect(answers()).toMatchObject([
+      { threadId: "gate", requestId: "request-gate", decision: "accept" },
+      { threadId: "gate", requestId: "request-gate", decision: "accept" },
+    ]),
+  );
+  expect(app.router.state.location.pathname).toBe(place);
+  expect(useThreadSelectionStore.getState().selectedThreadKeys.size).toBe(0);
+  await expect.element(messageBox).toHaveFocus();
+
+  updateFakeThreads([busy("gate", "Pushed. Next: the release notes."), other]);
+  // Its row goes to the closed Working section, with the pointer still in the card.
+  await expect
+    .element(page.getByTestId("sidebar-row-card").getByText("Thread gate"))
+    .not.toBeInTheDocument();
+  await expect.element(inCard.text("Pushed. Next: the release notes.")).toBeVisible();
+  await messageBox.hover();
+  await vi.waitFor(() => expect(cardElement()).toBeNull());
+});
+
+it("lets a click meant for a request pass when another one takes its place", async () => {
+  using _faces = setup();
+  const first = approval("swap", 3);
+  using _environment = installFakeEnvironment([first], { acceptCommands: true });
+  await using _app = await openSidebar();
+  await openCard("swap");
+  await expect.element(inCard.button("Approve")).toBeEnabled();
+  await inCard.button("Approve").hover();
+
+  // Looked at as the second request appears, since its buttons work a moment later.
+  const wasInert: boolean[] = [];
+  const observer = new MutationObserver(() => {
+    const shown = cardElement();
+    if (shown?.textContent?.includes("rm -rf build")) {
+      wasInert.push(shown.querySelector("button")!.closest("[inert]") !== null);
+    }
+  });
+  observer.observe(document.body, { childList: true, subtree: true });
+  using _observer = { [Symbol.dispose]: () => observer.disconnect() };
+  updateFakeThreads([asksInstead(first, "rm -rf build")]);
+  await expect.element(inCard.text("rm -rf build")).toBeVisible();
+  expect(wasInert[0]).toBe(true);
+  expect(answers()).toHaveLength(0);
+
+  await inCard.button("Approve").click();
+  await vi.waitFor(() =>
+    expect(answers()).toMatchObject([{ requestId: "swap-second", decision: "accept" }]),
+  );
+});
+
+it("keeps the buttons in the window and in place while the card changes around them", async () => {
+  using _faces = setup();
+  const lines = Array.from({ length: 60 }, (_, index) => `echo step-${index}`).join("\n");
+  const long = asksInstead(approval("long", 3), lines);
+  using _environment = installFakeEnvironment([long], { acceptCommands: true });
+  await using _app = await openSidebar();
+  await page.viewport(1000, 300);
+  await openCard("long");
+  await expect.element(inCard.button("Decline")).toBeInViewport({ ratio: 1 });
+  expect(cardElement()!.textContent).toContain("step-59");
+  await inCard.button("Decline").hover();
+  await vi.waitFor(() => expect(cardElement()!.style.height).not.toBe(""));
+  const top = buttonTop("Decline");
+
+  const agent = working("long");
+  updateFakeThreads([
+    { ...long, items: [...agent.items, long.items.at(-1)!], subagents: agent.subagents! },
+  ]);
+  await expect.element(inCard.text("Five progress")).not.toBeInTheDocument();
+  await expect.element(inCard.text("2 more")).toBeInTheDocument();
+  expect(buttonTop("Decline")).toBeCloseTo(top, 0);
+  await inCard.button("Decline").click();
+  await vi.waitFor(() => expect(answers()).toMatchObject([{ decision: "decline" }]));
+});
+
+it("offers the other decisions in a menu that belongs to the card", async () => {
+  using _faces = setup();
+  using _environment = installFakeEnvironment([approval("menu", 3)], { acceptCommands: true });
+  await using app = await openSidebar();
+  const place = app.router.state.location.pathname;
+  const messageBox = page.getByRole("main").getByRole("textbox").first();
+  await messageBox.click();
+  await openCard("menu");
+  await inCard.button("More approval options").click();
+  await page
+    .getByRole("menuitem", { name: "Always allow this session", includeHidden: true })
+    .click();
+  await vi.waitFor(() =>
+    expect(answers()).toMatchObject([{ threadId: "menu", decision: "acceptForSession" }]),
+  );
+  expect(cardElement()).not.toBeNull();
+  expect(app.router.state.location.pathname).toBe(place);
+  await messageBox.hover();
+  await vi.waitFor(() => expect(cardElement()).toBeNull());
+  await expect.element(messageBox).toHaveFocus();
+});
+
+it("takes the answer to one question, and leads to the chat for more", async () => {
+  using _faces = setup();
+  using _environment = installFakeEnvironment(
+    [
+      question("paint", ["Blue", "Green"]),
+      question("many", ["Blue", "Green"], { multiSelect: true }),
+    ],
+    { acceptCommands: true },
+  );
+  await using _app = await openSidebar();
+  await openCard("paint");
+  await inCard.button(/^Green/).click();
+  await vi.waitFor(() =>
+    expect(answers()).toMatchObject([{ threadId: "paint", answers: { color: "Green" } }]),
+  );
+  await openCard("many");
+  await expect.element(inCard.text(/Open the chat to answer/)).toBeVisible();
+  await expect.element(inCard.button(/^Green/)).not.toBeInTheDocument();
+});
+
+it("shows what a working agent does, and leaves an idle thread's card as it was", async () => {
+  using _faces = setup();
+  using _environment = installFakeEnvironment([working("menu"), threadWithHistory("docs", 1)]);
+  // Home loads the threads it lists, so this is another page.
+  await using _app = await openSidebar({}, `/${ENVIRONMENT_ID}/docs`);
+  await vi.waitFor(() => rowOf("menu"));
+  expect(isThreadLoaded("menu")).toBe(false);
+  await openCard("menu");
+  await expect.element(inCard.text("The new menu works on phones.")).toBeVisible();
+  await expect.element(inCard.text("Running · Test the menu")).toBeVisible();
+  await expect.element(inCard.text("2 files changed")).toBeVisible();
+  await expect.element(inCard.text("Three progress")).toBeVisible();
+  await expect.element(inCard.text("2 more")).toBeVisible();
+  expect(cardElement()!.querySelectorAll("[data-mood]")).toHaveLength(3);
+
+  await openCard("docs");
+  await vi.waitFor(() => expect(isThreadLoaded("menu")).toBe(false));
+  expect(cardElement()!.innerText.split("\n").filter(Boolean)).toEqual([
+    "Thread docs",
+    "RR",
+    "render",
+    "Render scenarios",
+    "main",
+    "GPT-5.4",
+  ]);
+});
+
+it("shows a request it may not answer on a connection that may only read", async () => {
+  using _faces = setup();
+  using _environment = installFakeEnvironment([approval("vault", 3)]);
+  await using _app = await openSidebar();
+  await using _access = await readOnlyAccess();
+  await openCard("vault");
+  await expect.element(inCard.text("git push origin vault")).toBeVisible();
+  await expect.element(inCard.text("This connection cannot change threads.")).toBeVisible();
+  await expect.element(inCard.button("Approve")).toBeDisabled();
+});
+
+it("shows the card of a row reached by keyboard, and lets the focus go on", async () => {
+  using _faces = setup();
+  using _environment = installFakeEnvironment([approval("first", 3), approval("second", 9)]);
+  await using _app = await openSidebar();
+  await vi.waitFor(() => rowOf("first"));
+  const focusedRow = () =>
+    document.activeElement?.closest<HTMLElement>("[data-sidebar-row]")?.dataset.sidebarRow;
+  const tabUntil = async (isThere: () => boolean) => {
+    for (let press = 0; press < 40 && !isThere(); press += 1) await userEvent.keyboard("{Tab}");
+    expect(isThere()).toBe(true);
+  };
+  await tabUntil(() => focusedRow() !== undefined);
+  const row = focusedRow();
+  await expect.element(inCard.button("Approve")).toBeVisible();
+
+  await tabUntil(() => focusedRow() !== row);
+  expect(cardElement()?.contains(document.activeElement) ?? false).toBe(false);
+  await tabUntil(() => focusedRow() === undefined);
+  await vi.waitFor(() => expect(cardElement()).toBeNull());
+  expect(answers()).toHaveLength(0);
+});
