@@ -2,6 +2,16 @@
 
 What changed in each version of y3 Code, my personal build on top of T3 Code. T3 Code has its own version numbers, so an entry says when y3 Code moves to a new T3 Code release. All versions so far are based on T3 Code 0.1.18.
 
+## Version 1.5.1, 31 December 2026
+
+Two new looks for the avatars, both about basketball.
+
+- Settings, Appearance has "Avatar style": Critters, Ballers or Hoop. Critters are the faces from before, and still the default.
+- Ballers are players' heads with their own hair, skin and headband. Their expression shows what the agent is doing.
+- Hoop is a backboard and a ball. The ball is on its way while the agent works, above the rim when it needs you, in the net when it is done and off the rim when it failed.
+- Each thread keeps its own avatar in every style.
+- "Thread faces" is now called "Thread avatars".
+
 ## Version 1.5, 31 December 2026
 
 The sidebar shows what each agent is doing, and you can answer one without opening it.
@@ -112,6 +122,7 @@ These are running totals, to compare one version with the next.
 
 | Version | T3 Code | Features | Tests added | T3 Code files edited |
 | ------- | ------- | -------: | ----------: | -------------------: |
+| 1.5.1   | 0.1.18  |        7 |         112 |                   27 |
 | 1.5     | 0.1.18  |        7 |         105 |                   27 |
 | 1.4     | 0.1.18  |        6 |          89 |                   25 |
 | 1.3     | 0.1.18  |        5 |          59 |                   25 |
