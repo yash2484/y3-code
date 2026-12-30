@@ -1,3 +1,4 @@
+import { SplitPlaceIcon } from "./SplitPlaceIcon";
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -1249,6 +1250,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     />
   );
 
+  const splitPlaceIcon = props.preview ? null : <SplitPlaceIcon threadRef={threadRef} />;
   const threadPrefetch = useThreadIntentPrefetch(threadRef);
   // A preview's sample thread does not exist on the server, so hovering it fetches nothing.
   const intentPrefetch = props.preview ? NO_INTENT_PREFETCH : threadPrefetch;
@@ -2110,6 +2112,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 )}
               />
             ) : null}
+            {/* A folder's rows are indented, so without a face the icon goes under the folder's own. */}
+            {inFolder && !outline && !hasFace ? (
+              <span className="absolute start-[11px] flex">{splitPlaceIcon}</span>
+            ) : (
+              splitPlaceIcon
+            )}
             {inFolder || !shows("projectIcon") ? null : (
               <span
                 className={cn(
@@ -2368,6 +2376,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   <ThreadFace seed={thread.id} mood={mood} className="size-[22px]" />
                 </span>
               ) : null}
+              {splitPlaceIcon}
               {draftIndicator}
               {renderLine("top", topTokens.slice(0, leadingTopTokens))}
               {/* Left of the status slot, the pin would slide when hover swaps the

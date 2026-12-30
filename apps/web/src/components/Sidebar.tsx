@@ -207,6 +207,12 @@ import {
   threadActionRequiresOperate,
 } from "./threadActionMenu.logic";
 import { closeThreadPopout, isThreadPoppedOut, threadPopoutsSupported } from "../threadPopoutStore";
+import {
+  canOpenSplit,
+  readShownSplitThread,
+  showInActivePane,
+  splitWith,
+} from "../threadSplitStore";
 import { popOutThread } from "../threadPopoutActions";
 import {
   applySidebarThreadDrop,
@@ -278,6 +284,7 @@ import { isSidebarUtilityPage } from "./sidebar/mainAppLocation";
 import { onNavigationBlocked } from "../lib/navigationBlockers";
 import { restoreFocusOnThreadReenter } from "../lib/terminalFocus";
 import { SidebarThreadHeader } from "./sidebar/SidebarThreadHeader";
+import { SidebarSplitGroup } from "./sidebar/SidebarSplitGroup";
 import { SidebarProjectScopeMenu } from "./sidebar/SidebarProjectScopeMenu";
 import {
   composerDraftHasUserContent,
@@ -1727,6 +1734,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   };
 
   const navigateToDraft = (draftId: DraftId, state?: HistoryState) => {
+    const draft = useComposerDraftStore.getState().getDraftSession(draftId);
+    const shown = readShownSplitThread();
+    if (draft && shown)
+      showInActivePane(shown, scopeThreadRef(draft.environmentId, draft.threadId));
     clearSelection();
     if (isMobile) {
       setOpenMobile(false);
@@ -1884,6 +1895,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       rangeSelectTo(threadKey, orderedThreadKeysRef.current, openThreadKey);
       return;
     }
+    const openRef = readShownSplitThread();
+    if (event.altKey && openRef && canOpenSplit(openRef, threadRef)) {
+      event.preventDefault();
+      splitWith(openRef, threadRef);
+      return;
+    }
+    if (openRef) showInActivePane(openRef, threadRef);
     // macOS keeps counting quick clicks across rows, so only the open row's trailing click is a double-click.
     if (routeThreadKey === threadKey) {
       if (isTrailingDoubleClick(event.detail)) return;
@@ -2230,7 +2248,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       groupDragThreads(dragKey)[0]?.group?.name ||
       (threadRef && readThreadShell(threadRef)?.title.trim()) ||
       gt`Thread`;
-    moveThreadContextDragGhost(point, { title, count: threads.length });
+    moveThreadContextDragGhost(point, { title, count: threads.length }, threads);
     return true;
   };
   const dropThreadContextDrag = (point: { x: number; y: number }) => {
@@ -3475,6 +3493,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 // With Labs off, an open window still offers its way back.
                 canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
                 isPoppedOut: wasPoppedOut,
+                canSplit:
+                  routeTarget?.kind === "server" && canOpenSplit(routeTarget.threadRef, threadRef),
                 ...(threadKey === routeThreadKey
                   ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
                   : {}),
@@ -3562,6 +3582,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             }
             return;
           }
+          case "split":
+            if (routeTarget?.kind === "server") splitWith(routeTarget.threadRef, threadRef);
+            return;
           case "popout":
             if (wasPoppedOut) closeThreadPopout(threadRef);
             else popOutThread(threadRef, messages);
@@ -3939,6 +3962,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           </SidebarGroup>
         }
       >
+        {showThreadList ? <SidebarSplitGroup /> : null}
         <SidebarGroup className="flex-1" role="presentation">
           {showRecentSearches ? (
             <>

@@ -1,9 +1,12 @@
+import { parseScopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { type RefObject, useEffect, useEffectEvent, useSyncExternalStore } from "react";
 
+import { resolveSplitDrop, showSplitDrop } from "../../threadSplitStore";
 import type { ThreadContextDropRef } from "./threadContextDrop.logic";
 
 export const THREAD_CONTEXT_DROP_EVENT = "t3-thread-context-drop";
+export const THREAD_SPLIT_DROP_EVENT = "t3-thread-split-drop";
 
 export function useThreadContextDrop(
   targetRef: RefObject<EventTarget | null>,
@@ -64,30 +67,52 @@ export function useThreadContextDragGhost(): ThreadContextDragGhost | null {
 
 let overTarget: HTMLElement | null = null;
 
-function findDropTarget(point: { x: number; y: number }): HTMLElement | null {
-  return (
-    document
-      .elementFromPoint(point.x, point.y)
-      ?.closest<HTMLElement>(`[${DROP_TARGET_ATTRIBUTE}]`) ?? null
+function findDropTarget(point: { x: number; y: number }, threads: readonly ThreadContextDropRef[]) {
+  // The composer inside a pane still accepts context, including multi-selection.
+  const [top, below] = document.elementsFromPoint(point.x, point.y);
+  const element = top?.closest("[data-split-divider]") ? below : top;
+  const target = element?.closest<HTMLElement>(
+    threads[0]?.movesPane ? "[data-split-pane]" : `[${DROP_TARGET_ATTRIBUTE}], [data-split-pane]`,
   );
+  if (!target) return null;
+  const paneKey = target.dataset.splitPane;
+  if (!paneKey) return { target, split: null };
+  const grid = target.closest<HTMLElement>("[data-thread-split-main]");
+  const main = parseScopedThreadKey(grid?.dataset.threadSplitMain ?? "");
+  const pane = parseScopedThreadKey(paneKey);
+  const [other] = threads;
+  if (!grid || !main || !pane || !other || threads.length !== 1) return null;
+  const box = target.getBoundingClientRect();
+  const split = resolveSplitDrop(
+    main,
+    scopeThreadRef(other.environmentId, other.threadId),
+    pane,
+    { x: (point.x - box.left) / box.width, y: (point.y - box.top) / box.height },
+    other.splitEligible,
+  );
+  return split && { target: grid, split };
 }
 
 export function moveThreadContextDrag(
   point: { x: number; y: number },
   label: { title: string; count: number },
+  threads: readonly ThreadContextDropRef[] = [],
 ) {
-  const target = findDropTarget(point);
+  const drop = findDropTarget(point, threads);
+  const target = drop && !drop.split ? drop.target : null;
   if (target !== overTarget) {
     overTarget?.removeAttribute(DROP_OVER_ATTRIBUTE);
     target?.setAttribute(DROP_OVER_ATTRIBUTE, "true");
     overTarget = target;
   }
+  showSplitDrop(drop?.split ?? null);
   setGhost({ x: point.x, y: point.y, ...label });
 }
 
 export function endThreadContextDrag() {
   overTarget?.removeAttribute(DROP_OVER_ATTRIBUTE);
   overTarget = null;
+  showSplitDrop(null);
   setGhost(null);
 }
 
@@ -95,9 +120,13 @@ export function dropThreadContext(
   point: { x: number; y: number },
   threads: ReadonlyArray<ThreadContextDropRef>,
 ): boolean {
-  const target = findDropTarget(point);
-  if (!target || threads.length === 0) return false;
-  target.dispatchEvent(new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: threads }));
+  const drop = findDropTarget(point, threads);
+  if (!drop || threads.length === 0) return false;
+  if (drop.split) {
+    drop.target.dispatchEvent(new CustomEvent(THREAD_SPLIT_DROP_EVENT, { detail: drop.split }));
+  } else {
+    drop.target.dispatchEvent(new CustomEvent(THREAD_CONTEXT_DROP_EVENT, { detail: threads }));
+  }
   return true;
 }
 

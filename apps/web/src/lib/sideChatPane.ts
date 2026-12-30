@@ -16,6 +16,7 @@ import { linkedThreadRouteParams } from "../linkedThreadSurface";
 import { isElementOfAnyWindow } from "./ownerWindow";
 import { openPanelInPlace, rightPanelHostRef, useRightPanelStore } from "../rightPanelStore";
 import { isThreadPoppedOut } from "../threadPopoutStore";
+import type { SplitSurface } from "../threadSplitStore";
 
 /** Whether an event started in the side chat pane (`data-side-chat-pane`), which the main chat ignores. */
 export function isInSideChatPane(target: EventTarget | null): boolean {
@@ -32,6 +33,8 @@ export interface SideChatParentPanel {
   readonly hostRef: ScopedThreadRef;
   readonly openToolDiff: (target: ToolCallDiffTarget) => void;
   readonly runShellCommand: (command: string) => void;
+  /** A split pane opens its own thread's surfaces; a side chat leaves them to its parent. */
+  readonly openSurface?: (surface: SplitSurface) => void;
 }
 
 /**

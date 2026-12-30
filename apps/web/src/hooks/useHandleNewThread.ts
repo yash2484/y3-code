@@ -20,6 +20,7 @@ import {
 import { hasPendingKeys } from "../components/chat/pendingKeys";
 import { countPreparingComposerImages } from "../components/chat/preparingComposerImages";
 import { newDraftId, newThreadId } from "../lib/utils";
+import { placeNewThread } from "../threadSplitStore";
 import { orderItemsByPreferredIds } from "../components/Sidebar.logic";
 import {
   deriveLogicalProjectKeyFromSettings,
@@ -371,6 +372,7 @@ export function createNewThreadHandler(router: AnyRouter) {
         ) {
           return opened;
         }
+        placeNewThread(scopeThreadRef(projectRef.environmentId, emptyStoredDraftThread.threadId));
         await router.navigate({
           to: "/draft/$draftId",
           params: { draftId: emptyStoredDraftThread.draftId },
@@ -438,6 +440,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       }
       seedPrompt(draftId);
       defaultEnvMode?.applyProjectFile(draftId);
+      placeNewThread(scopeThreadRef(projectRef.environmentId, threadId));
       await router.navigate({
         to: "/draft/$draftId",
         params: { draftId },

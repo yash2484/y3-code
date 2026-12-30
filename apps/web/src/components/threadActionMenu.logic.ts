@@ -9,6 +9,7 @@ import type { MessageResolver } from "../i18n/messages";
 export type ThreadActionMenuId =
   | "find"
   | "popout"
+  | "split"
   | "new-thread-on-branch"
   | "turn-into-project"
   | "project-settings"
@@ -165,6 +166,7 @@ export type SidebarThreadMenuState = Omit<
   /** Null when this computer's file manager cannot reach the thread's folder. */
   readonly revealLabel: string | null;
   readonly pullRequestNumber: number | null;
+  readonly canSplit?: boolean;
 };
 
 /**
@@ -177,6 +179,7 @@ export function threadActionRequiresOperate(action: ThreadActionMenuId): boolean
     "more",
     "open-pull-request",
     "popout",
+    "split",
     "new-thread-on-branch",
     "project-settings",
     "mark-unread",
@@ -583,6 +586,15 @@ export function buildSidebarThreadMenuItems(
           ...copyChildren(state.branch, resolve),
         ],
       },
+      ...(state.canSplit
+        ? [
+            {
+              id: "split" as const,
+              label: resolve(msg("Open in split view")),
+              icon: "columns-2",
+            },
+          ]
+        : []),
       ...submenuOrSingle(
         {
           id: "more",

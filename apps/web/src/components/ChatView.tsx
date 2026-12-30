@@ -98,6 +98,7 @@ import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { PreviewAnnotationPayload } from "@t3tools/contracts/ipc";
 import type { ModelSelection } from "@t3tools/contracts/modelSelection";
 import {
+  isListedThreadLineage,
   missingWorkspacePath,
   WORKSPACE_MISSING_ERROR_CODE,
 } from "@t3tools/contracts/orchestrationV2";
@@ -402,6 +403,8 @@ import { ProviderSubagentBar } from "./chat/ProviderSubagentBar";
 import { getTriggerDisplayModelName } from "./chat/providerIconUtils";
 import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
+import { SplitThreadPanes } from "./chat/SplitThreadPanes";
+import { useSplitPaneActionHandler } from "./chat/useSplitPaneActions";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
@@ -3404,6 +3407,7 @@ export default function ChatView(props: ChatViewProps) {
     enabled: activeThreadId !== null && !backgroundThread,
     embedded,
     composerElement: composerOverlayElement,
+    openSurface: parentPanel?.openSurface,
     keybindings,
     scriptKeybindings,
     getShortcutContext,
@@ -3515,6 +3519,20 @@ export default function ChatView(props: ChatViewProps) {
   ]);
 
   usePasteToFocusComposer(embedded ? null : activeThreadId, composerRef);
+  useSplitPaneActionHandler(
+    embedded || backgroundThread || poppedOut || !isServerThread ? null : activeThreadRef,
+    (action) => {
+      if (action.kind === "tool-diff") onOpenToolDiffStable(action.target);
+      else if (action.kind === "shell-command") runShellCommandStable(action.command);
+      else if (action.surface === "terminal") {
+        if (!terminalUiState.terminalOpen) toggleTerminalVisibilityStable();
+      } else if (action.surface === "panel") {
+        if (!rightPanelOpen) toggleRightPanelStable();
+      } else if (action.surface === "diff") {
+        if (!diffOpen) rightPanelShortcuts["diff.toggle"]();
+      } else if (!threadPanelOpen) toggleThreadPanelStable();
+    },
+  );
   // A delegated task is a remote thread's subagent.
   const isSubagentThread =
     activeThread?.lineage.relationshipToParent === "subagent" || delegatedFrom !== null;
@@ -4197,6 +4215,12 @@ export default function ChatView(props: ChatViewProps) {
   } = activeThread;
   const detailsTaskList = embedded ? null : findLatestTaskList(serverProjection);
 
+  const splitMain =
+    !embedded &&
+    !poppedOut &&
+    (isServerThread ? isListedThreadLineage(activeThread.lineage) : draftId !== null)
+      ? routeThreadRef
+      : null;
   const content = (
     <div
       ref={setWorkspaceLayoutElement}
@@ -4247,6 +4271,7 @@ export default function ChatView(props: ChatViewProps) {
             {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
             {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
             <ChatHeader
+              splitEnabled={splitMain !== null}
               activeThreadEnvironmentId={activeThread.environmentId}
               activeThreadId={activeThread.id}
               isServerThread={isServerThread}
@@ -4274,7 +4299,7 @@ export default function ChatView(props: ChatViewProps) {
           </header>
         )}
 
-        <div className="relative flex min-h-0 min-w-0 flex-1">
+        <SplitThreadPanes main={splitMain} draftId={draftId}>
           <ThreadFindCanvas
             findOptions={{
               skills: timelineSkills,
@@ -4485,7 +4510,13 @@ export default function ChatView(props: ChatViewProps) {
                   className="group/composer-stack pointer-events-auto relative z-10 mx-auto w-full max-w-(--chat-content-max-width)"
                 >
                   {isDraftHeroState ? (
-                    <div className={isHome ? undefined : "absolute inset-x-0 bottom-full"}>
+                    <div
+                      className={
+                        isHome
+                          ? undefined
+                          : "absolute inset-x-0 bottom-full [@container_split-pane_(max-height:26rem)]:hidden"
+                      }
+                    >
                       <div
                         // The dictation level pill floats in the same spot, so the headline steps up for it.
                         className="pb-4 group-has-data-[composer-shoulder-tab]/composer-stack:pb-0 group-has-data-[chat-composer-dictation-pill]/composer-stack:pb-14"
@@ -4937,7 +4968,7 @@ export default function ChatView(props: ChatViewProps) {
               </>
             )}
           </ThreadFindCanvas>
-        </div>
+        </SplitThreadPanes>
 
         {embedded ? null : (
           <ChatTerminalDrawers
