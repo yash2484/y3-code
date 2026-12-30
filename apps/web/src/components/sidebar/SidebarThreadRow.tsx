@@ -1869,7 +1869,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   );
   const middleFolds = resolvedLines.middle === null;
   const bottomFolds = resolvedLines.bottom === null;
-  const hasOneLine = middleFolds && bottomFolds && !titleWraps;
   const tokensFor = (line: "top" | "middle" | "bottom") => resolvedLines[line] ?? [];
   // A time that ends the top line sits in the status slot, where hover swaps it for row controls.
   // Read from the layout: agents folded in from another line join after it.
@@ -2268,14 +2267,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           className={cn(
             "relative z-10 px-(--sidebar-row-content-inset) py-(--sidebar-content-inset)",
             titleGrows ? "min-h-(--sidebar-card-height)" : "h-(--sidebar-card-height)",
-            hasFace && "ps-(--face-end)",
           )}
-          style={
-            {
-              "--sidebar-card-height": cardHeight,
-              "--face-end": `calc(var(--sidebar-row-content-inset) + ${hasOneLine ? 30 : 42}px)`,
-            } as CSSProperties
-          }
+          style={{ "--sidebar-card-height": cardHeight } as CSSProperties}
         >
           <div
             className={cn(
@@ -2291,6 +2284,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 LINE_BADGE_ROOM_CLASS_NAME,
               )}
             >
+              {hasFace ? (
+                // Taller than the line, so it is centered on it rather than stretching it.
+                <span className="flex h-5 shrink-0 items-center self-start">
+                  <ThreadFace seed={thread.id} mood={mood} className="size-[22px]" />
+                </span>
+              ) : null}
               {draftIndicator}
               {renderLine("top", topTokens.slice(0, leadingTopTokens))}
               {/* Left of the status slot, the pin would slide when hover swaps the
@@ -2413,19 +2412,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           )}
           {metaLine}
         </div>
-        {hasFace ? (
-          <ThreadFace
-            seed={thread.id}
-            mood={mood}
-            // Centered on the lines beside it, on a whole pixel so its cells stay sharp.
-            className={cn(
-              "absolute z-10 start-(--sidebar-row-content-inset)",
-              hasOneLine
-                ? "top-[calc(var(--sidebar-content-inset)+round(down,(1.25rem-22px)/2,1px))] size-[22px]"
-                : "top-[calc(var(--sidebar-content-inset)+round(down,(2.75rem-33px)/2,1px))]",
-            )}
-          />
-        ) : null}
       </ThreadHoverCardTrigger>
     </li>
   );

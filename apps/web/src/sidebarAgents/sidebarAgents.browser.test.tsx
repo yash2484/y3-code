@@ -164,6 +164,28 @@ it.each([
   }
 });
 
+it.each(["14px", "16px", "19px"])(
+  "keeps a face in the top line, over the title, at a font size of %s",
+  async (fontSize) => {
+    using _faces = setup();
+    using _environment = installFakeEnvironment([busy("camera", "The lens works.")]);
+    await using _app = await openSidebar();
+    await vi.waitFor(() => rowOf("camera"));
+    const root = document.documentElement;
+    const before = root.style.fontSize;
+    using _fontSize = { [Symbol.dispose]: () => (root.style.fontSize = before) };
+    root.style.fontSize = fontSize;
+
+    const row = rowOf("camera").element().getBoundingClientRect();
+    const face = faceOf("camera")!.getBoundingClientRect();
+    const title = rowOf("camera").getByText("Thread camera").element().getBoundingClientRect();
+    expect([face.width, face.height]).toEqual([22, 22]);
+    expect(face.top).toBeGreaterThan(row.top);
+    expect(face.left).toBe(title.left);
+    expect(face.bottom).toBeLessThanOrEqual(title.top + 1);
+  },
+);
+
 it.each([
   {
     row: "a card of one line without the project's name",
