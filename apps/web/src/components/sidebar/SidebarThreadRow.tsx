@@ -145,6 +145,7 @@ import {
 import { useQuietThreadShell } from "../../state/entities";
 import { ProjectFavicon, type ProjectFaviconProject } from "../ProjectFavicon";
 import { ThreadSearchMatchExcerpt } from "../ThreadSearchMatch";
+import { DiffStatLabel } from "../chat/DiffStatLabel";
 import { makeWorkspaceFileDropHandlers } from "../chat/workspaceFileDrop";
 import { ProviderInstanceIcon } from "../chat/ProviderInstanceIcon";
 import { getTriggerDisplayModelName } from "../chat/providerIconUtils";
@@ -177,8 +178,8 @@ import { showsFace } from "../../faces/faces.logic";
 import { useFaceMode } from "../../faces/faceSetting";
 import { ThreadFace } from "../../faces/ThreadFace";
 import { useRowColors } from "../../sidebarColors/rowColorSetting";
-import { isPlanReady, needsYouTint } from "../../sidebarColors/rowColors.logic";
-import { UncommittedLines } from "../../sidebarColors/UncommittedLines";
+import { isPlanReady, needsYouTint, withBranchShown } from "../../sidebarColors/rowColors.logic";
+import { useUncommittedLines } from "../../sidebarColors/uncommittedLines";
 import { LiveThread, useLiveThread } from "../../sidebarAgents/LiveThread";
 import { isLiveMood, rowMood } from "../../sidebarAgents/rowMood.logic";
 
@@ -1196,6 +1197,18 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     activeThreadBranch: thread.branch,
     currentGitBranch: visibleGitStatus?.refName ?? null,
   });
+  const isWrongBranch = colors.shows("branch") && branchMismatch !== null;
+  const uncommittedLines = useUncommittedLines(
+    colors.shows("lines") && leaseLiveStatus && checkoutThread.worktreePath && !isSettled
+      ? { environmentId: thread.environmentId, path: checkoutThread.worktreePath }
+      : null,
+  );
+  const hidesBranch = props.layout.hidden.some((token) => token.id === "branch");
+  // What a color says about the branch shows even in a layout that hides the branch.
+  const layout =
+    hidesBranch && !isSettled && (isWrongBranch || uncommittedLines)
+      ? withBranchShown(props.layout)
+      : props.layout;
   const prStatus = prStatusIndicator(pr, linkedPullRequestStatus?.sourceControlProvider, messages);
 
   const modelInstanceId = thread.runtime?.providerInstanceId ?? thread.modelSelection.instanceId;
@@ -1433,14 +1446,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     variant !== "card" ||
     !(["top", "middle", "bottom"] as const).some(
       (line) =>
-        props.layout[line].some((token) => token.id === "title") &&
-        props.layout[line].some((token) => token.id === "spacer"),
+        layout[line].some((token) => token.id === "title") &&
+        layout[line].some((token) => token.id === "spacer"),
     );
   // Cards can let a long title wrap onto a second line; slim and folder rows stay one line.
   const titleWraps =
     variant === "card" &&
     (["top", "middle", "bottom"] as const).some((line) =>
-      props.layout[line].some((token) => token.id === "title" && token.form === "wrap"),
+      layout[line].some((token) => token.id === "title" && token.form === "wrap"),
     );
   const title = isRenaming ? (
     <ThreadRenameInput
@@ -1648,7 +1661,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {environmentIcon}
       </SharedTooltipTrigger>
     );
-  const isWrongBranch = colors.shows("branch") && branchMismatch !== null;
   // A worktree's own icon names its branch too, so icon only keeps it for worktree threads.
   const compactBranch = checkoutThread.worktreePath?.trim() ? (
     <ThreadWorktreeIndicator thread={checkoutThread} />
@@ -1674,13 +1686,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     </SharedTooltipTrigger>
   ) : null;
   const worktreeIndicator = <ThreadWorktreeIndicator thread={checkoutThread} />;
-  const uncommittedLines =
-    colors.shows("lines") && leaseLiveStatus && checkoutThread.worktreePath && !isSettled ? (
-      <UncommittedLines
-        environmentId={thread.environmentId}
-        worktreePath={checkoutThread.worktreePath}
-      />
-    ) : null;
   const branchName = checkoutThread.branch ? (
     <MiddleTruncate value={checkoutThread.branch} showTitle={false} />
   ) : null;
@@ -1765,7 +1770,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         if (!checkoutThread.branch) return null;
         return (
           <>
-            {token.form === "compact" ? (
+            {hidesBranch && !isWrongBranch ? null : token.form === "compact" ? (
               compactBranch
             ) : (
               <span
@@ -1775,11 +1780,18 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   sidebarRowItemFlexClassName(token, titleStretches),
                 )}
               >
-                {worktreeIndicator}
+                {hidesBranch ? compactBranch : worktreeIndicator}
                 <span className="flex min-w-0">{branchName}</span>
               </span>
             )}
-            {uncommittedLines}
+            {uncommittedLines ? (
+              <DiffStatLabel
+                additions={uncommittedLines.insertions}
+                deletions={uncommittedLines.deletions}
+                layout="inline"
+                className="shrink-0 text-xs"
+              />
+            ) : null}
           </>
         );
       case "terminals":
@@ -1843,11 +1855,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   };
   const titleLine =
     (["top", "middle", "bottom"] as const).find((line) =>
-      props.layout[line].some((token) => token.id === "title"),
+      layout[line].some((token) => token.id === "title"),
     ) ?? "middle";
   // Under Fit, a wrapped title takes a second line only when it needs one. Same height reserves it,
   // and so does the top line, where hover controls narrow the title and would make it rewrap.
-  const titleGrows = titleWraps && titleLine !== "top" && props.layout.keepLines.length === 0;
+  const titleGrows = titleWraps && titleLine !== "top" && layout.keepLines.length === 0;
   const inFolderVariant = variant !== "card" && variant !== "slim";
   // Folder and outline rows sit under a heading and draw the title themselves: the title's line
   // keeps its other items, and every other line joins one line under it.
@@ -1865,14 +1877,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         !endsOutline(token),
     );
   const outlineEnd = (["pullRequest", "agents"] as const).flatMap((id) =>
-    [...props.layout.top, ...props.layout.middle, ...props.layout.bottom].filter(
+    [...layout.top, ...layout.middle, ...layout.bottom].filter(
       (token) => endsOutline(token) && token.id === id,
     ),
   );
   const joinedLine = withoutStraySpacers(
     (["top", "middle", "bottom"] as const)
       .filter((line) => line !== titleLine)
-      .flatMap((line) => withoutFolderItems(props.layout[line]))
+      .flatMap((line) => withoutFolderItems(layout[line]))
       .concat(outlineEnd),
   );
   // In the row layout an end sits right after a spacer, or after a title stretching on a line
@@ -1880,7 +1892,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const sitsRight = (token: SidebarRowToken) => {
     const line =
       (["top", "middle", "bottom"] as const)
-        .map((name) => props.layout[name])
+        .map((name) => layout[name])
         .find((tokens) => tokens.includes(token)) ?? [];
     const before = line.slice(0, line.indexOf(token));
     return (
@@ -1904,22 +1916,22 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       ? {
           lines: {
             top: [],
-            middle: withoutFolderItems(props.layout[titleLine]),
+            middle: withoutFolderItems(layout[titleLine]),
             bottom: underTitleLine,
           },
           titleLine: "middle",
           // The merged line keeps whenever any of the card's lines is kept. Outline rows keep it
           // when an end item draws, so the provider icon stays under the title.
           keepLines:
-            props.layout.keepLines.length > 0 || (variant === "outline" && endLead !== undefined)
+            layout.keepLines.length > 0 || (variant === "outline" && endLead !== undefined)
               ? ["bottom"]
               : [],
           hasContent: (token) => nodeFor(token) !== null,
         }
       : {
-          lines: props.layout,
+          lines: layout,
           titleLine,
-          keepLines: props.layout.keepLines,
+          keepLines: layout.keepLines,
           hasContent: (token) => nodeFor(token) !== null,
         },
   );
@@ -1928,10 +1940,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const tokensFor = (line: "top" | "middle" | "bottom") => resolvedLines[line] ?? [];
   // A time that ends the top line sits in the status slot, where hover swaps it for row controls.
   // Read from the layout: agents folded in from another line join after it.
-  const slotTime = props.layout.top.at(-1)?.id === "time" ? props.layout.top.at(-1) : undefined;
+  const slotTime = layout.top.at(-1)?.id === "time" ? layout.top.at(-1) : undefined;
   const timeInStatusSlot = slotTime !== undefined;
   // A hidden time leaves the status in the corner, so a status never goes missing.
-  const statusInSlot = timeInStatusSlot || props.layout.hidden.some((token) => token.id === "time");
+  const statusInSlot = timeInStatusSlot || layout.hidden.some((token) => token.id === "time");
   const topTokens = tokensFor("top").filter((token) => token !== slotTime);
   // The pin sits after a leading project icon, where it sat before the line could be arranged.
   const leadingTopTokens = topTokens[0]?.id === "projectIcon" ? 1 : 0;

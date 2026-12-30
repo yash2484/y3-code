@@ -1,3 +1,4 @@
+import type { SidebarRowLayout } from "../components/sidebar/sidebarRowLayout";
 import { isLatestRunSettled } from "../session-logic";
 import type { SidebarThreadSummary } from "../types";
 import type { FaceMood } from "../faces/faces.logic";
@@ -28,4 +29,16 @@ export function isPlanReady(
 export function needsYouTint(mood: FaceMood, isLimited: boolean): "amber" | "red" | null {
   if (mood === "asks" || isLimited) return "amber";
   return mood === "failed" ? "red" : null;
+}
+
+/** Moves a hidden branch to where the bottom line's text ends. T3 Code's own layout hides it. */
+export function withBranchShown(layout: SidebarRowLayout): SidebarRowLayout {
+  const branch = layout.hidden.filter((token) => token.id === "branch");
+  const spacer = layout.bottom.findIndex((token) => token.id === "spacer");
+  const end = spacer === -1 ? layout.bottom.length : spacer;
+  return {
+    ...layout,
+    bottom: [...layout.bottom.slice(0, end), ...branch, ...layout.bottom.slice(end)],
+    hidden: layout.hidden.filter((token) => token.id !== "branch"),
+  };
 }

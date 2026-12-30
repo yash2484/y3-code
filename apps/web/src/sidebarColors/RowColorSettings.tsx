@@ -29,7 +29,7 @@ const COLORS: Record<
   },
   branch: {
     label: msg("Wrong branch"),
-    description: msg("The branch turns amber when the folder is now on a different one."),
+    description: msg("A thread's branch shows in amber when its folder is now on a different one."),
     swatch: "bg-warning",
   },
   subagents: {

@@ -461,10 +461,15 @@ interface FakeCheckout {
   readonly deletions: number;
 }
 let checkouts: Readonly<Record<string, FakeCheckout>> = {};
+const vcsStatusSubscribers = new Map<Queue.Queue<VcsStatusStreamEvent>, string>();
 
 /** The git state of these folders, until disposed. Any other folder never answers. */
 export function setFakeCheckouts(byPath: Readonly<Record<string, FakeCheckout>>): Disposable {
   checkouts = byPath;
+  // The app keeps a subscription for a while, so one can be left from the test before.
+  for (const [queue, cwd] of vcsStatusSubscribers) {
+    if (byPath[cwd]) Queue.offerUnsafe(queue, vcsSnapshot(byPath[cwd]));
+  }
   return { [Symbol.dispose]: () => void (checkouts = {}) };
 }
 
@@ -482,8 +487,6 @@ function vcsSnapshot({ branch, deletions, insertions }: FakeCheckout): VcsStatus
     remote: null,
   };
 }
-
-let vcsStatusSubscriber: Queue.Queue<VcsStatusStreamEvent> | null = null;
 
 const subscribe = <A>(first: ReadonlyArray<A>, register?: (queue: Queue.Queue<A>) => () => void) =>
   Stream.unwrap(
@@ -575,18 +578,13 @@ const handlers: Record<string, RpcHandler> = {
         : [],
     });
   },
-  [WS_METHODS.subscribeVcsBranch]: ({ cwd }: { readonly cwd: string }) => {
-    const checkout = checkouts[cwd];
-    return checkout ? subscribe([{ refName: checkout.branch, isRepo: true }]) : Stream.never;
-  },
+  // Branches come from here too: this environment does not say it reports them on their own.
   [WS_METHODS.subscribeVcsStatus]: ({ cwd }: { readonly cwd: string }) =>
     subscribe<VcsStatusStreamEvent>(
       checkouts[cwd] ? [vcsSnapshot(checkouts[cwd])] : [],
       (queue) => {
-        vcsStatusSubscriber = queue;
-        return () => {
-          if (vcsStatusSubscriber === queue) vcsStatusSubscriber = null;
-        };
+        vcsStatusSubscribers.set(queue, cwd);
+        return () => void vcsStatusSubscribers.delete(queue);
       },
     ),
   [WS_METHODS.subscribeServerConfig]: subscribeConfig,

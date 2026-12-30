@@ -17,7 +17,7 @@ Color in the sidebar tells you more about each thread.
 - A row turns amber when its agent waits for you, and red when it failed.
 - "Plan ready" appears in violet when an agent has written a plan and waits for your go. Before, the row said Done, and nothing once you had opened it.
 - A thread with its own worktree shows its uncommitted lines, green for added and red for removed.
-- A thread's branch turns amber when its folder is now on a different branch. Before, only the hover card said so.
+- A thread's branch shows in amber when its folder is now on a different branch, even if your row layout hides the branch. Before, only the hover card said so.
 - The count of running subagents is blue, like the word Working.
 - Settings, Appearance has "Sidebar colors" with a switch for each of these.
 
