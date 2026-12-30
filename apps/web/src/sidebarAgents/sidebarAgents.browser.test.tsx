@@ -157,8 +157,8 @@ it.each([
   expect(names.map((name) => faceOf(name)?.dataset.mood)).toEqual(moods);
   for (const name of names) {
     const row = rowOf(name).element();
-    // The project's name is on the card, so a face takes the place of its icon.
-    expect(row.querySelectorAll(PROJECT_ICON)).toHaveLength(faceOf(name) ? 0 : 1);
+    // The icon's color tells projects apart, so a face joins it rather than replacing it.
+    expect(row.querySelectorAll(PROJECT_ICON)).toHaveLength(1);
     // Three lines, as without faces.
     expect(row.getBoundingClientRect().height).toBe(78);
   }

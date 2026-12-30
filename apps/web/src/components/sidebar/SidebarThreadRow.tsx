@@ -1672,16 +1672,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   ) : topStatus ? (
     <ThreadTopStatusLabel topStatus={topStatus} status={status} thread={thread} />
   ) : null;
-  // On a card that names the project, the face takes the place of its icon.
-  const faceNamesProject =
-    hasFace &&
-    variant === "card" &&
-    props.projectDisplayName !== null &&
-    !props.layout.hidden.some((token) => token.id === "projectName");
   const itemNode = (token: SidebarRowToken): ReactNode => {
     switch (token.id) {
       case "projectIcon":
-        return faceNamesProject ? null : projectFavicon;
+        return projectFavicon;
       case "projectName":
         return props.projectDisplayName ? (
           <span
