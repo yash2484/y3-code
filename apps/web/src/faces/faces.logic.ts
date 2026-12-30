@@ -1,3 +1,5 @@
+import { mix } from "./pixels.logic";
+
 export type FaceMood = "working" | "asks" | "done" | "failed" | "idle";
 export type FaceMode = "all" | "active" | "none";
 
@@ -84,16 +86,7 @@ export interface FaceTint {
 }
 
 function tint(base: string): FaceTint {
-  const mix = (share: number, other: number) =>
-    `#${[1, 3, 5]
-      .map((start) => {
-        const channel = Number.parseInt(base.slice(start, start + 2), 16);
-        return Math.round(channel * share + other * (1 - share))
-          .toString(16)
-          .padStart(2, "0");
-      })
-      .join("")}`;
-  return { light: mix(0.62, 255), base, dark: mix(0.68, 0) };
+  return { light: mix(base, "#ffffff", 0.62), base, dark: mix(base, "#000000", 0.68) };
 }
 
 export const FACE_TINTS: Record<FaceColor, FaceTint> = {
@@ -110,7 +103,7 @@ export const IDLE_TINT = tint("#71717a");
 export const EYE_COLOR = "#0b0b0f";
 
 /** FNV-1a, then mixed so that ids differing in one character land far apart. */
-function hash(seed: string): number {
+export function hash(seed: string): number {
   let value = 0x811c9dc5;
   for (let index = 0; index < seed.length; index++) {
     value = Math.imul(value ^ seed.charCodeAt(index), 0x01000193);

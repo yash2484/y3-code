@@ -1,28 +1,28 @@
 import { useAtomValue } from "@effect/atom-react";
-import * as Atom from "effect/reactivity/Atom";
 import * as Schema from "effect/Schema";
 
-import {
-  readLocalStorageValue,
-  subscribeLocalStorageKey,
-  writeLocalStorageValue,
-} from "../hooks/useLocalStorage";
+import { storedSetting } from "../storedSetting";
+import { AVATAR_STYLES, type AvatarStyle } from "./avatars.logic";
 import type { FaceMode } from "./faces.logic";
 
-const STORAGE_KEY = "t3code:thread-faces:v1";
-const Mode = Schema.Literals(["all", "active", "none"]);
 export const DEFAULT_FACE_MODE: FaceMode = "all";
-
-/** One storage read and listener for every thread row in the sidebar. */
-const faceModeAtom = Atom.make((get): FaceMode => {
-  const read = () => readLocalStorageValue<FaceMode, string>(STORAGE_KEY, DEFAULT_FACE_MODE, Mode);
-  get.addFinalizer(subscribeLocalStorageKey(STORAGE_KEY, () => get.setSelf(read())));
-  return read();
-}).pipe(Atom.setIdleTTL(0), Atom.withLabel("web-face-mode"));
+const faceMode = storedSetting<FaceMode, string>(
+  "t3code:thread-faces:v1",
+  DEFAULT_FACE_MODE,
+  Schema.Literals(["all", "active", "none"]),
+);
 
 export function useFaceMode() {
-  const mode = useAtomValue(faceModeAtom);
-  const setMode = (value: FaceMode) =>
-    writeLocalStorageValue(STORAGE_KEY, value, DEFAULT_FACE_MODE, Mode, { keepRejected: true });
-  return { mode, setMode };
+  return { mode: useAtomValue(faceMode.atom), setMode: faceMode.write };
+}
+
+export const DEFAULT_AVATAR_STYLE: AvatarStyle = "critters";
+const avatarStyle = storedSetting<AvatarStyle, string>(
+  "t3code:avatar-style:v1",
+  DEFAULT_AVATAR_STYLE,
+  Schema.Literals(AVATAR_STYLES),
+);
+
+export function useAvatarStyle() {
+  return { style: useAtomValue(avatarStyle.atom), setStyle: avatarStyle.write };
 }

@@ -407,9 +407,15 @@ const SETTINGS_SEARCH_ITEMS = [
   },
   {
     id: "thread-faces",
-    title: msg("Thread faces"),
+    title: msg("Thread avatars"),
     to: "/settings/appearance",
     searchTerms: [msg("pixel face avatar icon eyes every thread working waiting none")],
+  },
+  {
+    id: "avatar-style",
+    title: msg("Avatar style"),
+    to: "/settings/appearance",
+    searchTerms: [msg("pixel face skin look critters ballers basketball hoop thread")],
   },
   {
     id: "diff-color-scheme",

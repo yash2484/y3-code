@@ -761,11 +761,44 @@ it.each([
   using _storage = { [Symbol.dispose]: () => localStorage.removeItem("t3code:thread-faces:v1") };
   await using app = await openApp("/settings/appearance");
 
-  await page.getByRole("combobox", { name: "Thread faces" }).click();
+  await page.getByRole("combobox", { name: "Thread avatars" }).click();
   await page.getByRole("option", { name: label }).click();
   await app.router.navigate({ to: "/" });
   await expect.element(rowOf("camera")).toBeVisible();
   expect(moodsOf("camera", "report")).toEqual(moods);
+});
+
+it("draws every avatar in the style chosen in the settings, and keeps it", async () => {
+  using _environment = installFakeEnvironment([
+    busy("camera", "The lens works."),
+    unread("report"),
+  ]);
+  localStorage.removeItem("t3code:avatar-style:v1");
+  using _storage = { [Symbol.dispose]: () => localStorage.removeItem("t3code:avatar-style:v1") };
+  const stylesOf = (element: Element) => [
+    ...new Set(
+      [...element.querySelectorAll<SVGElement>("[data-mood]")].map(
+        (avatar) => avatar.dataset.avatarStyle,
+      ),
+    ),
+  ];
+  const sidebar = () => document.querySelector("[data-sidebar-row]")!.closest("ul")!;
+  await page.viewport(1280, 860);
+  await using app = await openApp("/settings/appearance");
+
+  await page.getByRole("combobox", { name: "Avatar style" }).click();
+  await page.getByRole("option", { name: "Ballers" }).click();
+  await app.router.navigate({ to: "/" });
+  await expect.element(rowOf("camera")).toBeVisible();
+  expect(stylesOf(main.element())).toEqual(["ballers"]);
+  expect(stylesOf(sidebar())).toEqual(["ballers"]);
+  expect(moodsOf("camera", "report")).toEqual(["working", "done"]);
+
+  await app.router.navigate({ to: "/settings/appearance" });
+  await page.getByRole("button", { name: "Reset Avatar style to default" }).click();
+  await app.router.navigate({ to: "/" });
+  await expect.element(rowOf("camera")).toBeVisible();
+  expect(stylesOf(main.element())).toEqual(["critters"]);
 });
 
 it("turns Home's background off and on, and keeps the chat's apart", async () => {
