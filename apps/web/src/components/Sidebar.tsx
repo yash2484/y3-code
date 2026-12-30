@@ -1977,8 +1977,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           !effectiveSnoozed(thread, { now })
         );
       });
-      if (nextRef) navigateToThread(nextRef);
-      else if (shell) {
+      if (nextRef) {
+        const openRef = readShownSplitThread();
+        if (openRef) showInActivePane(openRef, nextRef);
+        void navigateToThread(nextRef);
+      } else if (shell) {
         void handleNewThread(
           readNewThreadProjectRef(scopeProjectRef(shell.environmentId, shell.projectId)),
         );

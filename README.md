@@ -69,7 +69,7 @@ I can watch two to four agents at once, each in a full chat with its own message
 
 - **Opening:** I right-click a thread and choose **Open in split view**, or drag it from the sidebar to the edge of a pane. A thread group opens its first four threads together from its own menu.
 - **Arranging:** a pane moves by its header, and the line between two panes sets their size. The layout is still there after a restart.
-- **Finding it again:** the sidebar lists the panes under **Split view**, which leads back to them from any other thread or from Home.
+- **Finding it again:** the sidebar lists the panes under **Split view**, which leads back to them from Home or any other page. A thread I click elsewhere in the sidebar takes over the active pane.
 
 **Ctrl+Alt+arrow** goes to the next pane, **Ctrl+Alt+Z** makes one fill the window and **Ctrl+\\** closes it. This part comes from [t3code-quadrant](https://github.com/ozenalp22/t3code-quadrant) by ozenalp22, which I fitted to Home, the faces and the thread menu.
 

@@ -1,3 +1,4 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import * as AsyncResult from "effect/reactivity/AsyncResult";
 import { getMessages, msg } from "gt-react";
 
@@ -13,6 +14,7 @@ import {
 } from "../composerDraftStore";
 import { showThreadUndoNotice } from "../hooks/showThreadUndoNotice";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
+import { planSplitLeave } from "../threadSplitStore";
 import { releaseDraftAttachments } from "./attachmentUploadQueue";
 
 /** Drops a draft's content now, with no undo; staged uploads were already started, so release them. */
@@ -42,6 +44,10 @@ export function discardComposerDraft(target: ComposerThreadTarget): void {
     .filter(([, draftKey]) => draftKey === key)
     .map(([logicalProjectKey]) => logicalProjectKey);
   const discardsSession = typeof target === "string";
+  const splitLeave =
+    discardsSession && session
+      ? planSplitLeave(scopeThreadRef(session.environmentId, session.threadId))
+      : null;
 
   const wasFollowUpDraft = isFollowUpDraft(target);
   const claim = ThreadUndo.begin("discard", key);
@@ -50,6 +56,7 @@ export function discardComposerDraft(target: ComposerThreadTarget): void {
   cancelPreparingComposerImages(composerTargetKey(target));
   cancelPreparingComposerImages(key);
   if (discardsSession) {
+    splitLeave?.leave();
     store.clearDraftThread(target);
   } else {
     store.clearComposerContent(target);
@@ -107,6 +114,7 @@ export function discardComposerDraft(target: ComposerThreadTarget): void {
           logicalProjectDraftThreadKeyByLogicalProjectKey,
         };
       });
+      splitLeave?.restore();
       if (wasFollowUpDraft) markFollowUpDraft(target);
       return AsyncResult.success(undefined);
     },

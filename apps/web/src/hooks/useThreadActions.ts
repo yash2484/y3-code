@@ -68,6 +68,8 @@ import { clearThreadPreviewState } from "../previewStateStore";
 import { useRightPanelStore } from "../rightPanelStore";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { removeThreadDetailsExpanded } from "../threadDetailsExpandedStore";
+import { openSplitThread } from "../splitThreadRoute";
+import { closeSplit, planSplitLeave } from "../threadSplitStore";
 import { buildThreadRouteParams, resolveThreadRouteRef } from "../threadRoutes";
 import { formatWorktreePathForDisplay, getOrphanedWorktreePathForThread } from "../worktreeCleanup";
 import { stackedThreadToast, toastManager } from "../components/ui/toast";
@@ -508,6 +510,7 @@ export function useThreadActions() {
     const shouldNavigateToDraft =
       currentRouteThreadRef?.threadId === threadRef.threadId &&
       currentRouteThreadRef.environmentId === threadRef.environmentId;
+    const splitLeave = planSplitLeave(threadRef);
     let navigatedDuringArchive = false;
     // The missing-thread redirect can replace this entry before the reply arrives; any other
     // history action while the archive is pending is the user's own choice, which must win.
@@ -523,6 +526,7 @@ export function useThreadActions() {
       action.finish();
       return archiveResult;
     }
+    splitLeave?.leave();
     expireThreadUndos(threadRef, LIST_PLACEMENT_UNDO_KINDS);
     const wokeAt = threadWokeAt(thread, { now: new Date().toISOString() });
     if (wokeAt !== null) {
@@ -533,15 +537,22 @@ export function useThreadActions() {
     showThreadUndoNotice({
       action: "Archived",
       claim: action,
-      undo: () => unarchiveThread(threadRef, { navigate: shouldNavigateToDraft }),
+      undo: async () => {
+        const result = await unarchiveThread(threadRef, { navigate: shouldNavigateToDraft });
+        if (result._tag === "Success") splitLeave?.restore();
+        return result;
+      },
       failureTitle: msg("Failed to undo archive"),
     });
 
     if (shouldNavigateToDraft && !navigatedDuringArchive) {
-      const navigationResult = await settlePromise(() =>
-        handleNewThread(
-          readNewThreadProjectRef(scopeProjectRef(thread.environmentId, thread.projectId)),
-        ),
+      const nextPane = splitLeave?.next;
+      const navigationResult = await settlePromise<unknown>(() =>
+        nextPane
+          ? openSplitThread(router.navigate, nextPane)
+          : handleNewThread(
+              readNewThreadProjectRef(scopeProjectRef(thread.environmentId, thread.projectId)),
+            ),
       );
       if (navigationResult._tag === "Failure") {
         return navigationResult;
@@ -591,6 +602,7 @@ export function useThreadActions() {
             )
             .map((entry) => scopeThreadRef(target.environmentId, entry.id)),
         ]) {
+          closeSplit(ref);
           releaseComposerDraftUploads(ref);
           clearComposerDraftForThread(ref);
           removeThreadDetailsExpanded(ref);
@@ -786,6 +798,7 @@ export function useThreadActions() {
       now: new Date().toISOString(),
       delegatedUnderParent: readDelegatedUnderParent(),
     });
+    const splitLeave = planSplitLeave(threadRef);
     let navigatedDuringDelete = false;
     // The missing-thread redirect and the index draft replace this entry; any other history
     // action while the delete is pending is the user's own choice, which must win.
@@ -799,6 +812,7 @@ export function useThreadActions() {
     if (deleteResult._tag === "Failure") {
       return deleteResult;
     }
+    splitLeave?.leave();
     expireThreadUndos(threadRef, [...LIST_PLACEMENT_UNDO_KINDS, "archive"]);
     refreshArchivedThreadsForEnvironment(threadRef.environmentId);
     releaseComposerDraftUploads(threadRef);
@@ -827,19 +841,22 @@ export function useThreadActions() {
     clearDeletedThreadPanelState(threadRef);
 
     if (shouldNavigateToFallback && !navigatedDuringDelete) {
+      const nextPane = splitLeave?.next;
       const fallbackThread = fallbackThreadId
         ? readThreadShell(scopeThreadRef(threadRef.environmentId, fallbackThreadId))
         : null;
       await navigateAfterThreadDeletion(() =>
-        fallbackThread
-          ? router.navigate({
-              to: "/$environmentId/$threadId",
-              params: buildThreadRouteParams(
-                scopeThreadRef(fallbackThread.environmentId, fallbackThread.id),
-              ),
-              replace: true,
-            })
-          : router.navigate({ to: "/", replace: true }),
+        nextPane
+          ? openSplitThread(router.navigate, nextPane, { replace: true })
+          : fallbackThread
+            ? router.navigate({
+                to: "/$environmentId/$threadId",
+                params: buildThreadRouteParams(
+                  scopeThreadRef(fallbackThread.environmentId, fallbackThread.id),
+                ),
+                replace: true,
+              })
+            : router.navigate({ to: "/", replace: true }),
       );
     }
 

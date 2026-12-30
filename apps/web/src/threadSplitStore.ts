@@ -273,16 +273,21 @@ export async function startThreadBeside(start: () => Promise<unknown>) {
 
 /**
  * Call before opening a new thread. In a split it gets a pane of its own, or the active one when
- * the split is full; otherwise it opens alone. An empty draft is used again, so one that waits in a
- * split that is not on screen leaves it.
+ * there is no room or that one is still an empty new thread; otherwise it opens alone. An empty
+ * draft is used again, so one that waits in a split that is not on screen leaves it.
  */
-export function placeNewThread(ref: ScopedThreadRef) {
+export function placeNewThread(ref: ScopedThreadRef, isActiveEmpty: boolean) {
   const main = appAtomRegistry.get(shownMainAtom);
   if (main !== null && isSameThread(main, ref)) return;
   const split = appAtomRegistry.get(roomySplitAtom);
   const isSplit = main !== null && splitLayout(split, main).peers.length > 0;
   if (main === null || (!isSplit && !newThreadJoins)) return closeSplit(ref);
   setZoomed(false);
+  if (isSplit && isActiveEmpty) {
+    if (isInSplit(ref)) closeSplit(main);
+    else showInActivePane(main, ref);
+    return;
+  }
   const added = addToSplit(split, main, ref);
   if (added !== split.cells) setCells(added);
   else showInActivePane(main, ref);
@@ -376,6 +381,29 @@ export function setPairStacked(stacked: boolean) {
 export function closeSplit(ref: ScopedThreadRef) {
   if (!isInSplit(ref)) return;
   setCells(removeFromSplit(readSplit().cells, ref));
+}
+
+/**
+ * For a thread that is about to be archived, deleted or discarded: closes its pane once that is
+ * done, and names the pane to show instead. Null when it has no pane.
+ */
+export function planSplitLeave(ref: ScopedThreadRef) {
+  if (!isInSplit(ref)) return null;
+  const before = appAtomRegistry.get(splitCellsAtom);
+  let after = before;
+  return {
+    next: splitMembers(before).find(
+      (pane) => !isSameThread(pane, ref) && splitCandidate(pane, true),
+    ),
+    leave() {
+      closeSplit(ref);
+      after = appAtomRegistry.get(splitCellsAtom);
+    },
+    /** Undo: gives the pane back, unless the split has changed since. */
+    restore() {
+      if (appAtomRegistry.get(splitCellsAtom) === after) setCells(before);
+    },
+  };
 }
 
 export function exitSplit() {

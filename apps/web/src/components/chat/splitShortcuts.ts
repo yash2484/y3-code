@@ -4,8 +4,10 @@ import { useEffect, useEffectEvent } from "react";
 
 import { isCommandPaletteOpen } from "../../commandPaletteBus";
 import { resolveShortcutCommand } from "../../keybindings";
+import { isTerminalFocused } from "../../lib/terminalFocus";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
 import { primaryServerKeybindingsAtom } from "../../state/server";
+import { OPEN_LAYER_EXCEPT_THREAD_DETAILS } from "./useChatShortcuts";
 
 export type SplitShortcut =
   | { readonly kind: "focus"; readonly direction: SplitEdge }
@@ -49,6 +51,9 @@ export function useSplitShortcuts(enabled: boolean, onShortcut: (shortcut: Split
       const shortcut = splitShortcutOf(event);
       if (!shortcut || event.defaultPrevented || event.isComposing) return;
       if (isCommandPaletteOpen(window)) return;
+      if (document.querySelector(OPEN_LAYER_EXCEPT_THREAD_DETAILS)) return;
+      // Ctrl+\ stops a program in a terminal.
+      if (shortcut.kind === "close" && isTerminalFocused()) return;
       if (event.target instanceof Element && event.target.closest("[data-keybinding-capture]")) {
         return;
       }

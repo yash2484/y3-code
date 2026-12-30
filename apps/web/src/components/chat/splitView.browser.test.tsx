@@ -1,22 +1,38 @@
-import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  scopedThreadKey,
+  scopeProjectRef,
+  scopeThreadRef,
+} from "@t3tools/client-runtime/environment";
+import { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import {
+  ORCHESTRATION_V2_WS_METHODS,
+  OrchestrationV2ThreadLaunchError,
+  type OrchestrationV2ThreadLaunchInput,
+} from "@t3tools/contracts/orchestrationV2";
 import type * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
 import { page, userEvent } from "vite-plus/test/browser";
 import { expect, it, vi } from "vite-plus/test";
 
 import "~/index.css";
 import "~/components/ChatView";
+import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests, getClientSettings } from "~/hooks/useSettings";
+import { discardComposerDraft } from "~/lib/discardComposerDraft";
 import { EVEN_SPLIT_LINES } from "~/threadSplit";
 import { exitSplit, setSplitLines, splitWith } from "~/threadSplitStore";
 import { approval, busy } from "../../../test/fakeAgents";
 import {
+  answerRpc,
   dispatchedCommands,
   ENVIRONMENT_ID,
   type FakeDriver,
   type FakeThread,
   installFakeEnvironment,
+  PROJECT_ID,
   threadWithHistory,
+  updateFakeThreads,
 } from "../../../test/fakeEnvironment";
 import { openApp } from "../../../test/openApp";
 import { act } from "../../../test/render";
@@ -75,15 +91,19 @@ const activePane = () => get("[data-thread-split-main]").dataset.threadSplitMain
 async function openAt(
   name: string | null,
   threads: readonly FakeThread[],
-  settings?: Record<string, unknown>,
+  options?: Parameters<typeof installFakeEnvironment>[1],
 ) {
   await page.viewport(1360, 900);
   const environment = installFakeEnvironment([...threads], {
     acceptCommands: true,
-    ...(settings ? { settings } : {}),
+    ...options,
   });
   const app = await openApp(name === null ? "/" : `/${ENVIRONMENT_ID}/${name}`, () =>
-    __setClientSettingsForTests({ ...getClientSettings(), sidebarWorkingShelfEnabled: false }),
+    __setClientSettingsForTests({
+      ...getClientSettings(),
+      sidebarWorkingShelfEnabled: false,
+      confirmThreadDelete: false,
+    }),
   );
   await vi.waitFor(() => rowOf(threads[0]!.id));
   if (name !== null) await vi.waitFor(() => paneOf(name));
@@ -267,7 +287,7 @@ it("opens a group's threads together, the first four of more", async () => {
     ...thread,
     shell: { group },
   }));
-  await using _app = await openAt(null, threads, { threadGroupsEnabled: true });
+  await using _app = await openAt(null, threads, { settings: { threadGroupsEnabled: true } });
   await userEvent.click(page.getByRole("button", { name: "Group actions for Site menu" }));
   await userEvent.click(page.getByRole("menuitem", { name: "Open in split view 4 of 5" }));
 
@@ -281,4 +301,216 @@ it("opens a group's threads together, the first four of more", async () => {
     ...["0011", "0111", "1011", "1111"].map((place, index) => `${place} ${listed[index]}`),
   );
   expect(activePane()).toBe(listed[0]);
+});
+
+async function chooseInMenu(name: string, item: string) {
+  await userEvent.click(rowOf(name), { button: "right" });
+  await userEvent.click(page.getByRole("menuitem", { name: new RegExp(`^${item}`) }));
+}
+/** Opens the plain page of a new thread in a pane beside the open one. */
+async function startNewThread() {
+  await userEvent.click(page.getByRole("button", { name: "Split view" }));
+  await userEvent.click(page.getByRole("button", { name: "New thread here" }));
+  await expect.element(group.getByText("New thread")).toBeVisible();
+}
+
+it("closes the pane of an archived thread and goes on with the one beside it", async () => {
+  await using _app = await openAt("one", quiet("one", "two", "three"));
+  await act(() => splitWith(refOf("one"), refOf("two")));
+  await act(() => splitWith(refOf("one"), refOf("three")));
+  await showsLayout("0012 one", "0111 two", "1111 three");
+
+  await chooseInMenu("one", "Archive");
+  await showsLayout("0021 two", "1021 three");
+  expect(activePane()).toBe("two");
+  await expect.element(page.getByText("Thread unavailable")).not.toBeInTheDocument();
+
+  await chooseInMenu("three", "Archive");
+  await showsLayout("0022 two");
+  expect(paneHeaders()).toHaveLength(0);
+});
+
+it("gives an archived thread its pane back on undo", async () => {
+  await using _app = await openAt("one", quiet("one", "two"));
+  await act(() => splitWith(refOf("one"), refOf("two")));
+  await showsLayout("0012 one", "0112 two");
+  await chooseInMenu("two", "Archive");
+  await showsLayout("0022 one");
+  await userEvent.click(page.getByRole("button", { name: /undo/i }));
+  await showsLayout("0012 one", "0112 two");
+});
+
+it("closes the pane of a deleted thread", async () => {
+  // Deleting first stops the agent, which reads its sessions.
+  using _sessions = answerRpc(ORCHESTRATION_V2_WS_METHODS.getThreadProjection, () =>
+    Effect.die("No session"),
+  );
+  await using _app = await openAt("one", quiet("one", "two", "three"));
+  await act(() => splitWith(refOf("one"), refOf("two")));
+  await act(() => splitWith(refOf("one"), refOf("three")));
+  await showsLayout("0012 one", "0111 two", "1111 three");
+  await chooseInMenu("two", "Delete");
+  await showsLayout("0012 one", "0112 three");
+  await chooseInMenu("one", "Delete");
+  await showsLayout("0022 three");
+});
+
+it("goes on with the next pane when the active thread is gone from the server", async () => {
+  await using _app = await openAt("one", quiet("one", "two", "three"));
+  await act(() => splitWith(refOf("one"), refOf("two")));
+  await showsLayout("0012 one", "0112 two");
+  await act(() =>
+    updateFakeThreads([
+      { ...threadWithHistory("one", 1), deleted: true },
+      ...quiet("two", "three"),
+    ]),
+  );
+  await showsLayout("0022 two");
+});
+
+it("stays in the split when settling moves on to the next thread", async () => {
+  await using _app = await openAt("one", quiet("one", "two", "three"));
+  const [first, next, last] = [
+    ...document.querySelectorAll<HTMLElement>(`[data-sidebar-row^="${ENVIRONMENT_ID}:"]`),
+  ].map((row) => row.dataset.sidebarRow!.split(":").at(-1)!);
+  await userEvent.click(rowOf(first!));
+  await vi.waitFor(() => expect(activePane()).toBe(first));
+  await act(() => splitWith(refOf(first!), refOf(last!)));
+  await showsLayout(`0012 ${first}`, `0112 ${last}`);
+  await chooseInMenu(first!, "Settle");
+  await showsLayout(`0012 ${next}`, `0112 ${last}`);
+  expect(activePane()).toBe(next);
+});
+
+it("closes the pane of a discarded draft, and undo brings both back", async () => {
+  await using _app = await openAt("one", quiet("one", "two"));
+  const draftId = DraftId.make("draft-discarded");
+  await act(() => {
+    const drafts = useComposerDraftStore.getState();
+    drafts.setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId, {
+      threadId: ThreadId.make("unsent"),
+    });
+    drafts.setPrompt(draftId, "Fix the footer");
+    splitWith(refOf("one"), refOf("unsent"));
+  });
+  await showsLayout("0012 one", "0112 unsent");
+  await act(() => discardComposerDraft(draftId));
+  await showsLayout("0022 one");
+  await userEvent.click(page.getByRole("button", { name: /undo/i }));
+  await showsLayout("0012 one", "0112 unsent");
+  await expect.element(inPane("unsent").getByText("Fix the footer")).toBeVisible();
+});
+
+it("keeps one pane for an empty new thread when its project changes", async () => {
+  await using _app = await openAt("one", quiet("one", "two"), {
+    extraProjects: [{ id: ProjectId.make("project-docs"), title: "docs" }],
+  });
+  await act(() => splitWith(refOf("one"), refOf("two")));
+  await startNewThread();
+  await vi.waitFor(() => expect(paneHeaders()).toHaveLength(3));
+
+  await userEvent.click(page.getByRole("combobox", { name: "render" }));
+  await userEvent.click(page.getByRole("option", { name: "docs" }));
+  await expect.element(page.getByRole("combobox", { name: "docs" })).toBeVisible();
+  expect(paneHeaders()).toHaveLength(3);
+  expect(group.getByText("New thread").elements()).toHaveLength(1);
+});
+
+it("keeps the pane of a new thread whose first message fails after another pane is opened", async () => {
+  const reply = Deferred.makeUnsafe<never, OrchestrationV2ThreadLaunchError>();
+  let sent: OrchestrationV2ThreadLaunchInput | undefined;
+  using _launch = answerRpc(
+    ORCHESTRATION_V2_WS_METHODS.launchThread,
+    (input: OrchestrationV2ThreadLaunchInput) => {
+      sent = input;
+      return Deferred.await(reply);
+    },
+  );
+  await using _app = await openAt("one", quiet("one", "two"));
+  const draftId = DraftId.make("draft-refused");
+  await act(() => {
+    useComposerDraftStore
+      .getState()
+      .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId, {
+        threadId: ThreadId.make("refused"),
+        envMode: "local",
+        workspaceExplicit: true,
+      });
+    splitWith(refOf("one"), refOf("refused"));
+  });
+  await userEvent.click(page.getByRole("button", { name: "Click to write this thread" }));
+  await vi.waitFor(() => expect(activePane()).toBe("refused"));
+  await userEvent.click(messageBoxIn("refused")!);
+  await userEvent.keyboard("Hello there{Enter}");
+  await vi.waitFor(() => expect(sent).toBeDefined());
+  await userEvent.click(get(`[data-split-row="${keyOf("one")}"] button`));
+  await vi.waitFor(() => expect(activePane()).toBe("one"));
+
+  await act(
+    () =>
+      void Deferred.doneUnsafe(
+        reply,
+        Effect.fail(
+          new OrchestrationV2ThreadLaunchError({
+            commandId: sent!.commandId,
+            projectId: sent!.projectId,
+            message: "Taken",
+            threadIdTaken: true,
+          }),
+        ),
+      ),
+  );
+  await expect.element(page.getByRole("button", { name: /Hello there/ }).last()).toBeVisible();
+  await expect.element(page.getByText("Thread unavailable")).not.toBeInTheDocument();
+  expect(paneHeaders()).toHaveLength(2);
+});
+
+it("leaves Ctrl+\\ to a terminal and to an open popover", async () => {
+  await using _app = await openAt("one", quiet("one", "two"));
+  await act(() => splitWith(refOf("one"), refOf("two")));
+  await showsLayout("0012 one", "0112 two");
+  const terminal = document.createElement("div");
+  terminal.dataset.terminalOwner = "drawer";
+  const input = terminal.appendChild(document.createElement("textarea"));
+  paneOf("one").append(terminal);
+  let reached = 0;
+  input.addEventListener("keydown", (event) => {
+    if (event.code === "Backslash") reached += 1;
+  });
+  input.focus();
+  await userEvent.keyboard("{Control>}\\{/Control}");
+  expect(reached).toBe(1);
+  terminal.remove();
+
+  await userEvent.click(page.getByRole("button", { name: "Split view" }));
+  await expect.element(page.getByRole("button", { name: "Exit split view" })).toBeVisible();
+  await userEvent.keyboard("{Control>}\\{/Control}");
+  await userEvent.keyboard("{Escape}");
+  await showsLayout("0012 one", "0112 two");
+});
+
+it("puts the caret where the message box of another pane was clicked", async () => {
+  await using _app = await openAt("one", quiet("one", "two"));
+  await act(() => splitWith(refOf("one"), refOf("two")));
+  await expect.element(inPane("two").getByText("two: question 0")).toBeVisible();
+  await vi.waitFor(() => expect(messageBoxIn("two")).not.toBeNull());
+  await userEvent.click(messageBoxIn("two")!);
+  await vi.waitFor(() => expect(activePane()).toBe("two"));
+  await userEvent.keyboard("hello world");
+  await vi.waitFor(() => expect(messageBoxIn("two")!.textContent).toBe("hello world"));
+  await userEvent.click(messageBoxIn("one")!);
+  await vi.waitFor(() => expect(activePane()).toBe("one"));
+
+  await vi.waitFor(() => expect(messageBoxIn("two")!.textContent).toBe("hello world"));
+  const text = document.createRange();
+  text.selectNodeContents(messageBoxIn("two")!);
+  const words = text.getBoundingClientRect();
+  const box = messageBoxIn("two")!.getBoundingClientRect();
+  await userEvent.click(messageBoxIn("two")!, {
+    position: { x: words.left - box.left + 1, y: words.top - box.top + words.height / 2 },
+  });
+  await vi.waitFor(() => expect(activePane()).toBe("two"));
+  await vi.waitFor(() => expect(messageBoxIn("two")!.contains(document.activeElement)).toBe(true));
+  await userEvent.keyboard("B");
+  await vi.waitFor(() => expect(messageBoxIn("two")!.textContent).toBe("Bhello world"));
 });

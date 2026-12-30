@@ -22,7 +22,9 @@ import { SidebarInset } from "./ui/sidebar";
 import { useComposerDraftStore } from "../composerDraftStore";
 import { isElectron } from "../env";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
+import { openSplitThread } from "../splitThreadRoute";
 import { useThreadPopout } from "../threadPopoutStore";
+import { planSplitLeave } from "../threadSplitStore";
 import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
 import { environmentUnreachableAtom } from "../state/presentation";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -190,7 +192,10 @@ export function ThreadRouteView({
       clearPendingFileDropsForThread(target.threadRef);
       // A navigation under way, such as archive opening the project's draft, is not replaced.
       if (!background && !navigating) {
-        void navigate({ to: "/", replace: true });
+        const splitLeave = planSplitLeave(target.threadRef);
+        splitLeave?.leave();
+        if (splitLeave?.next) void openSplitThread(navigate, splitLeave.next, { replace: true });
+        else void navigate({ to: "/", replace: true });
       }
     }
   }, [background, bootstrapComplete, navigate, navigating, renderState, target]);

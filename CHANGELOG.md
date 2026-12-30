@@ -8,11 +8,12 @@ Two to four threads side by side. The split view comes from [t3code-quadrant](ht
 
 - Right-click a thread and choose "Open in split view", or drag it from the sidebar to the edge of a pane. Alt+click adds it too. Before, one thread filled the window.
 - Every pane is a full chat, so you can read, reply, approve and stop in each one. The blue outline marks the pane that the terminal, the right panel and the thread's details belong to.
-- Each pane has its thread's face and name at the top, with buttons to make it fill the window or close it.
+- Each pane has its thread's face and name at the top, with buttons to make it fill the window or close it. A new thread has no face until its first message.
 - Drag a pane by its top bar to move it, and drag the line between panes to resize them. The layout is still there after a restart.
 - Ctrl+Alt with an arrow key goes to another pane, and with Shift it swaps two. Ctrl+Alt+Z fills the window with one, and Ctrl+\ closes it.
-- The sidebar lists the panes under "Split view", which brings you back from another thread or from Home.
-- A new thread started in a split gets a pane of its own.
+- The sidebar lists the panes under "Split view", which brings you back from Home or any other page. Click a thread that is not in the split and it takes over the active pane.
+- A new thread started in a split gets a pane of its own, or the active one when there is no room for another.
+- Archive or delete a thread and its pane closes. Undo brings an archived one back to its place.
 - A thread group's menu also has "Open in split view", for its first four threads. Groups are T3 Code's own, under Settings, Labs.
 - Home always has the whole window.
 

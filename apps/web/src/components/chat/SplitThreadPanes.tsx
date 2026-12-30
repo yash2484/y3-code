@@ -24,6 +24,7 @@ import {
   use,
   useEffect,
   useEffectEvent,
+  useId,
   useLayoutEffect,
   useRef,
   type CSSProperties,
@@ -156,6 +157,8 @@ export function SplitThreadPanes({
 }) {
   const navigate = useNavigate();
   const gridRef = useRef<HTMLDivElement | null>(null);
+  const pressRef = useRef<{ left: number; top: number } | null>(null);
+  const titleId = useId();
   const split = useThreadSplit();
   const savedLines = useSplitLines();
   const layout = main ? splitLayout(split, main) : null;
@@ -245,10 +248,18 @@ export function SplitThreadPanes({
       data-thread-split-main={mainKey ?? undefined}
       className="relative flex min-h-0 min-w-0 flex-1"
       style={main ? lineVariables(lines) : undefined}
+      onMouseDownCapture={(event) => {
+        pressRef.current = { left: event.clientX, top: event.clientY };
+      }}
+      onMouseUpCapture={() => {
+        pressRef.current = null;
+      }}
     >
       {/* The same elements with and without a split, so opening one never remounts this chat. */}
       <div
         data-split-pane={mainKey ?? undefined}
+        role={isSplit ? "region" : undefined}
+        aria-labelledby={isSplit ? titleId : undefined}
         className={cn(
           "flex min-h-0 min-w-0 flex-col overflow-hidden",
           mainPane ? "absolute" : "relative flex-1",
@@ -257,7 +268,7 @@ export function SplitThreadPanes({
         style={mainPane ? { ...paneStyle(mainPane), ...(isSplit && PANE_CONTAINER) } : undefined}
       >
         {main && (isSplit || isZoomed) ? (
-          <SplitPaneHeader threadRef={main} active onClose={closeMain} />
+          <SplitPaneHeader threadRef={main} titleId={titleId} active onClose={closeMain} />
         ) : null}
         {children}
         {isSplit ? <SplitPaneOutline /> : null}
@@ -277,7 +288,7 @@ export function SplitThreadPanes({
         )),
       )}
       {main ? <SplitDropPreview /> : null}
-      <SplitPaneHandover activeKey={mainKey} gridRef={gridRef} />
+      <SplitPaneHandover activeKey={mainKey} gridRef={gridRef} pressRef={pressRef} />
     </div>
   );
 }
@@ -509,11 +520,13 @@ function usePaneThread(threadRef: ScopedThreadRef) {
 /** Names a pane's thread. The active pane's terminal and panel controls are in the chat header. */
 export function SplitPaneHeader({
   threadRef,
+  titleId,
   active = false,
   onActivate,
   onClose,
 }: {
   threadRef: ScopedThreadRef;
+  titleId?: string;
   active?: boolean;
   onActivate?: () => void;
   onClose: () => void;
@@ -531,6 +544,7 @@ export function SplitPaneHeader({
         </span>
       ) : null}
       <span
+        id={titleId}
         className={cn("truncate", active ? "font-semibold" : "font-medium")}
         dir={textDirection(title)}
       >

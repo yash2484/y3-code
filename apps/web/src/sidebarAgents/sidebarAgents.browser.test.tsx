@@ -792,4 +792,6 @@ it("keeps a tinted row's grey and amber text readable", async () => {
   ] as const) {
     expect.soft(contrastOf(textIn(name, text)), `${text} on ${name}`).toBeGreaterThan(4.5);
   }
+  const settle = rowOf("broken").getByRole("button", { name: "Settle thread" });
+  expect(contrastOf(settle.element())).toBeGreaterThan(4.5);
 });

@@ -150,6 +150,8 @@ export function createNewThreadHandler(router: AnyRouter) {
       setPrompt(draftId, options.prompt);
     };
     const currentRouteTarget = getCurrentRouteTarget();
+    const isEmptyDraftOpen =
+      currentRouteTarget?.kind === "draft" && !hasContent(currentRouteTarget.draftId);
     const carrySourceShell =
       currentRouteTarget?.kind === "server" ? readThreadShell(currentRouteTarget.threadRef) : null;
     const carrySourceDraft =
@@ -372,7 +374,10 @@ export function createNewThreadHandler(router: AnyRouter) {
         ) {
           return opened;
         }
-        placeNewThread(scopeThreadRef(projectRef.environmentId, emptyStoredDraftThread.threadId));
+        placeNewThread(
+          scopeThreadRef(projectRef.environmentId, emptyStoredDraftThread.threadId),
+          isEmptyDraftOpen,
+        );
         await router.navigate({
           to: "/draft/$draftId",
           params: { draftId: emptyStoredDraftThread.draftId },
@@ -440,7 +445,7 @@ export function createNewThreadHandler(router: AnyRouter) {
       }
       seedPrompt(draftId);
       defaultEnvMode?.applyProjectFile(draftId);
-      placeNewThread(scopeThreadRef(projectRef.environmentId, threadId));
+      placeNewThread(scopeThreadRef(projectRef.environmentId, threadId), isEmptyDraftOpen);
       await router.navigate({
         to: "/draft/$draftId",
         params: { draftId },

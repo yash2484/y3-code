@@ -1,3 +1,4 @@
+import type { Editor } from "@tiptap/react";
 import { Component, type RefObject } from "react";
 
 const SCROLLER = ".messages-timeline-scroll";
@@ -72,6 +73,13 @@ function holdPicture(pane: HTMLElement, taken: NonNullable<ReturnType<typeof tak
   requestAnimationFrame(check);
 }
 
+/** Message boxes that got their caret here, so opening the thread does not move it to the end. */
+export const caretPlacedIn = new WeakSet<Element>();
+
+// Tiptap keeps the editor on its element.
+const editorOf = (box: Element | null | undefined) =>
+  (box as (Element & { readonly editor?: Editor }) | null | undefined)?.editor;
+
 /**
  * Making another pane active builds the chat of the pane that was active again, and its messages
  * take a few frames to appear. This keeps a picture of them in place until they do, and keeps the
@@ -81,14 +89,26 @@ function holdPicture(pane: HTMLElement, taken: NonNullable<ReturnType<typeof tak
 export class SplitPaneHandover extends Component<{
   readonly activeKey: string | null;
   readonly gridRef: RefObject<HTMLElement | null>;
+  /** Where the mouse is down in the grid. */
+  readonly pressRef: RefObject<{ readonly left: number; readonly top: number } | null>;
 }> {
   override getSnapshotBeforeUpdate(previous: Readonly<{ activeKey: string | null }>) {
     const left = previous.activeKey;
-    const { activeKey, gridRef } = this.props;
+    const { activeKey, gridRef, pressRef } = this.props;
     if (left === null || activeKey === null || left === activeKey) return null;
     const focused = paneIn(gridRef.current, activeKey)?.contains(document.activeElement) ?? false;
-    const wasTyping = focused && document.activeElement?.matches(COMPOSER) === true;
-    return { left, activeKey, wasTyping, taken: takePicture(paneIn(gridRef.current, left)) };
+    const typingIn =
+      focused && document.activeElement?.matches(COMPOSER) ? document.activeElement : null;
+    // A press moves the caret only after the box has its focus, so its place says where to.
+    const press = pressRef.current;
+    const caret = press && (editorOf(typingIn)?.view.posAtCoords(press)?.pos ?? null);
+    return {
+      left,
+      activeKey,
+      wasTyping: typingIn !== null,
+      caret,
+      taken: takePicture(paneIn(gridRef.current, left)),
+    };
   }
 
   override componentDidUpdate(
@@ -97,11 +117,16 @@ export class SplitPaneHandover extends Component<{
     snapshot: ReturnType<SplitPaneHandover["getSnapshotBeforeUpdate"]>,
   ) {
     if (!snapshot) return;
-    const { left, activeKey, wasTyping, taken } = snapshot;
+    const { left, activeKey, wasTyping, caret, taken } = snapshot;
     const grid = this.props.gridRef.current;
     const pane = paneIn(grid, left);
     if (pane && taken) holdPicture(pane, taken);
-    if (wasTyping) paneIn(grid, activeKey)?.querySelector<HTMLElement>(COMPOSER)?.focus();
+    const box = wasTyping ? paneIn(grid, activeKey)?.querySelector<HTMLElement>(COMPOSER) : null;
+    box?.focus();
+    if (!box || caret === null) return;
+    // The box that replaces the pressed one has the same text.
+    editorOf(box)?.commands.setTextSelection(caret);
+    caretPlacedIn.add(box);
   }
 
   override render() {

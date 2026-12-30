@@ -277,7 +277,7 @@ function terminalProcessLabel(count: number, resolve: MessageResolver): string {
 const LINE_BADGE_ROOM_CLASS_NAME = "-mr-0.75 pr-0.75";
 // The tints take contrast away from the row's grey and amber text, so both get darker on them.
 const TEXT_ON_TINT_CLASS_NAME =
-  "[--contrast-secondary-label:color-mix(in_oklab,var(--secondary-label)_65%,var(--foreground))] [--row-amber:color-mix(in_oklab,var(--warning-foreground)_75%,var(--foreground))]";
+  "[--contrast-muted-foreground:color-mix(in_oklab,var(--muted-foreground)_65%,var(--foreground))] [--contrast-secondary-label:color-mix(in_oklab,var(--secondary-label)_65%,var(--foreground))] [--row-amber:color-mix(in_oklab,var(--warning-foreground)_75%,var(--foreground))]";
 const ROW_TINT_CLASS_NAMES = {
   amber: `bg-warning/12 hover:bg-warning/18 ${TEXT_ON_TINT_CLASS_NAME}`,
   red: `bg-destructive/12 hover:bg-destructive/18 ${TEXT_ON_TINT_CLASS_NAME}`,

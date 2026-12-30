@@ -76,6 +76,7 @@ import {
   encodeComposerContextFragment,
 } from "@t3tools/shared/composerContextClipboard";
 import { newMessageId, newThreadId } from "~/lib/utils";
+import { renameInSplit } from "../../threadSplitStore";
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
@@ -1848,12 +1849,14 @@ export function useComposerSend(input: ComposerSendInput) {
     if (failure !== null && !serverRemoved) {
       if (isLocalDraftThread && draftId && draftThread) {
         const failureError = squashAtomCommandFailure(failure);
-        restoreFailedDraftThread(
-          draftId,
-          draftThread,
+        const restoredThreadId =
           wasBootstrapThreadDeleted(failureError) || wasLaunchThreadIdTaken(failureError)
             ? newThreadId()
-            : threadIdForSend,
+            : threadIdForSend;
+        restoreFailedDraftThread(draftId, draftThread, restoredThreadId);
+        renameInSplit(
+          scopeThreadRef(environmentId, threadIdForSend),
+          scopeThreadRef(environmentId, restoredThreadId),
         );
         clearBackgroundDraftSubmissionByRef(scopeThreadRef(environmentId, threadIdForSend));
       }
