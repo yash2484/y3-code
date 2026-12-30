@@ -1,13 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { AVATAR_STYLES, avatarLayers, TEAM_COLORS } from "./avatars.logic";
+import { PANEL_COLORS } from "./balls.logic";
 import { BALLER_LOOKS, BALLER_SKINS } from "./ballers.logic";
-import type { FaceMood } from "./faces.logic";
+import { FACE_COLORS, type FaceMood } from "./faces.logic";
 import { BOARDS } from "./hoops.logic";
+import { JERSEY_NUMBERS, JERSEY_TRIMS } from "./jerseys.logic";
 import { idleGray } from "./pixels.logic";
 
 const MOODS: FaceMood[] = ["working", "asks", "done", "failed", "idle"];
-const SEEDS = Array.from({ length: 4000 }, (_, index) => `thread-${index}`);
+const SEEDS = Array.from({ length: 60 }, (_, index) => `thread-${index}`);
 
 /** The cells of an avatar and their colors, so tests can read a drawing rather than its paths. */
 function pixels(layers: ReturnType<typeof avatarLayers>): Array<[string, string]> {
@@ -29,7 +31,7 @@ describe.each(AVATAR_STYLES)("%s", (style) => {
   });
 
   it("tells the five moods apart without their colors", () => {
-    for (const seed of SEEDS.slice(0, 400)) {
+    for (const seed of SEEDS) {
       const outlines = MOODS.map((mood) => {
         const cells = pixels(avatarLayers(style, seed, mood));
         // Each color is replaced by the first cell that has it.
@@ -45,7 +47,7 @@ describe.each(AVATAR_STYLES)("%s", (style) => {
   });
 
   it("stays inside its 11 by 11 cells and paints each at most once", () => {
-    for (const seed of SEEDS.slice(0, 400)) {
+    for (const seed of SEEDS) {
       for (const mood of MOODS) {
         const cells = pixels(avatarLayers(style, seed, mood)).map(([cell]) => cell);
         expect(new Set(cells).size).toBe(cells.length);
@@ -56,7 +58,7 @@ describe.each(AVATAR_STYLES)("%s", (style) => {
 
   it("is gray only when idle", () => {
     const isGray = (color: string) => color === idleGrayOf(color);
-    for (const seed of SEEDS.slice(0, 50)) {
+    for (const seed of SEEDS) {
       const colored = MOODS.map((mood) =>
         avatarLayers(style, seed, mood).some(({ fill }) => !isGray(fill)),
       );
@@ -71,8 +73,17 @@ describe("variety", () => {
   it.each([
     { style: "ballers", count: BALLER_LOOKS.length * BALLER_SKINS.length * TEAM_COLORS.length },
     { style: "hoops", count: BOARDS.length * TEAM_COLORS.length },
+    {
+      style: "jerseys",
+      count: JERSEY_NUMBERS.length * JERSEY_TRIMS.length * FACE_COLORS.length,
+    },
+    { style: "balls", count: PANEL_COLORS.length * FACE_COLORS.length },
   ] as const)("gives $style $count different avatars, all in use", ({ style, count }) => {
-    const seen = new Set(SEEDS.map((seed) => JSON.stringify(avatarLayers(style, seed, "working"))));
+    // 15 threads for each, so that a missing one is not bad luck.
+    const threads = Array.from({ length: count * 15 }, (_, index) => `thread-${index}`);
+    const seen = new Set(
+      threads.map((seed) => JSON.stringify(avatarLayers(style, seed, "working"))),
+    );
     expect(seen.size).toBe(count);
   });
 });

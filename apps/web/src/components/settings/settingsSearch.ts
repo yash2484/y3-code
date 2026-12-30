@@ -415,7 +415,17 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "avatar-style",
     title: msg("Avatar style"),
     to: "/settings/appearance",
-    searchTerms: [msg("pixel face skin look critters ballers basketball hoop thread")],
+    searchTerms: [
+      msg("pixel face skin look critters ballers basketball hoop jerseys balls thread"),
+    ],
+  },
+  {
+    id: "sidebar-colors",
+    title: msg("Sidebar colors"),
+    to: "/settings/appearance",
+    searchTerms: [
+      msg("tint amber red violet needs you plan ready uncommitted lines wrong branch subagents"),
+    ],
   },
   {
     id: "diff-color-scheme",

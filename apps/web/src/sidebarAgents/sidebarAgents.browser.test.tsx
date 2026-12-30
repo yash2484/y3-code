@@ -22,6 +22,7 @@ import {
   installFakeEnvironment,
   isThreadLoaded,
   rejectPendingCommand,
+  setFakeCheckouts,
   threadWithHistory,
   updateFakeThreads,
 } from "../../test/fakeEnvironment";
@@ -544,4 +545,106 @@ it("shows the card of a row reached by keyboard, and lets the focus go on", asyn
   await tabUntil(() => focusedRow() === undefined);
   await vi.waitFor(() => expect(cardElement()).toBeNull());
   expect(answers()).toHaveLength(0);
+});
+
+const COLORS_OFF = "t3code:sidebar-colors-off:v1";
+function withColorsOff(...off: string[]): Disposable {
+  localStorage.setItem(COLORS_OFF, JSON.stringify(off));
+  return { [Symbol.dispose]: () => localStorage.removeItem(COLORS_OFF) };
+}
+const colorOf = (element: Element) => getComputedStyle(element).color;
+const backgroundOf = (name: string) => getComputedStyle(rowOf(name).element()).backgroundColor;
+const textIn = (name: string, text: string | RegExp) => rowOf(name).getByText(text).element();
+
+const withShell = (thread: FakeThread, shell: FakeThread["shell"]): FakeThread => ({
+  ...thread,
+  shell: { ...thread.shell, ...shell },
+});
+const planned = (name: string) =>
+  withShell(threadWithHistory(name, 1), {
+    interactionMode: "plan",
+    hasActionableProposedPlan: true,
+  });
+const inWorktree = (name: string) =>
+  withShell(threadWithHistory(name, 1), { branch: `feat/${name}`, worktreePath: `/work/${name}` });
+
+const colorfulThreads = () => [
+  approval("login", 3),
+  busy("menu", "The new menu works on phones."),
+  planned("plan"),
+  inWorktree("tree"),
+  withShell(threadWithHistory("moved", 1), { branch: "feat/moved" }),
+  threadWithHistory("docs", 1),
+];
+
+it("colors a row for what its thread needs", async () => {
+  using _faces = setup();
+  using _colors = withColorsOff();
+  using _checkouts = setFakeCheckouts({
+    "/work/tree": { branch: "feat/tree", insertions: 412, deletions: 96 },
+    "/workspace/render": { branch: "main", insertions: 7, deletions: 7 },
+  });
+  using _environment = installFakeEnvironment(colorfulThreads());
+  await using _app = await openSidebar();
+  await vi.waitFor(() => rowOf("login"));
+
+  const plain = backgroundOf("docs");
+  expect(backgroundOf("login")).not.toBe(plain);
+  for (const name of ["menu", "plan", "tree", "moved"]) expect(backgroundOf(name)).toBe(plain);
+
+  await expect.element(rowOf("plan").getByText("Plan ready")).toBeVisible();
+  // Only the thread with a worktree of its own: the others share a folder, and so its count.
+  await expect
+    .element(rowOf("tree").getByRole("group", { name: "412 additions, 96 deletions" }))
+    .toBeVisible();
+  expect(document.querySelectorAll('[data-sidebar-row] [aria-label*="additions"]')).toHaveLength(1);
+
+  const amber = colorOf(textIn("login", "Approval"));
+  await vi.waitFor(() => expect(colorOf(textIn("moved", "feat/moved"))).toBe(amber));
+  expect(colorOf(textIn("docs", "main"))).not.toBe(amber);
+  const subagents = rowOf("menu").getByRole("img", { name: /subagents? running/ });
+  expect(colorOf(subagents.element())).toBe(colorOf(textIn("menu", "Working")));
+});
+
+it("leaves out each color that is turned off", async () => {
+  using _faces = setup();
+  using _colors = withColorsOff("needsYou", "plan", "lines", "branch", "subagents");
+  using _checkouts = setFakeCheckouts({
+    "/work/tree": { branch: "feat/tree", insertions: 412, deletions: 96 },
+    "/workspace/render": { branch: "main", insertions: 7, deletions: 7 },
+  });
+  using _environment = installFakeEnvironment(colorfulThreads());
+  await using _app = await openSidebar();
+  await vi.waitFor(() => rowOf("login"));
+
+  expect(backgroundOf("login")).toBe(backgroundOf("docs"));
+  await openCard("moved");
+  // The hover card names the other branch, so the row knew of it.
+  await expect.element(inCard.text(/feat\/moved/).first()).toBeVisible();
+  expect(colorOf(textIn("moved", "feat/moved"))).toBe(colorOf(textIn("docs", "main")));
+  expect(rowOf("plan").element().textContent).not.toContain("Plan ready");
+  expect(document.querySelector('[data-sidebar-row] [aria-label*="additions"]')).toBeNull();
+  const subagents = rowOf("menu").getByRole("img", { name: /subagents? running/ });
+  expect(colorOf(subagents.element())).not.toBe(colorOf(textIn("menu", "Working")));
+});
+
+it("turns a sidebar color off in the settings, and all of them back on", async () => {
+  using _faces = setup();
+  using _colors = withColorsOff();
+  using _environment = installFakeEnvironment([approval("login", 3), threadWithHistory("docs", 1)]);
+  await using app = await openSidebar({}, "/settings/appearance");
+  const toggle = page.getByRole("switch", { name: "Tint the row that needs you" });
+
+  await expect.element(toggle).toBeChecked();
+  await toggle.click();
+  await expect.element(toggle).not.toBeChecked();
+  await expect.element(page.getByRole("switch", { name: "Plan ready" })).toBeChecked();
+  await app.router.navigate({ to: "/" });
+  await vi.waitFor(() => expect(backgroundOf("login")).toBe(backgroundOf("docs")));
+
+  await app.router.navigate({ to: "/settings/appearance" });
+  await page.getByRole("button", { name: "Reset Sidebar colors to default" }).click();
+  await expect.element(toggle).toBeChecked();
+  await app.router.navigate({ to: "/" });
+  await vi.waitFor(() => expect(backgroundOf("login")).not.toBe(backgroundOf("docs")));
 });

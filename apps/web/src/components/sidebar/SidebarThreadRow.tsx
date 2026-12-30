@@ -52,6 +52,7 @@ import {
   ClockIcon,
   FolderGit2Icon,
   GitBranchIcon,
+  ListTodoIcon,
   PinIcon,
   PinOffIcon,
   SquarePenIcon,
@@ -175,6 +176,9 @@ import { useThreadIntentPrefetch } from "./useThreadIntentPrefetch";
 import { showsFace } from "../../faces/faces.logic";
 import { useFaceMode } from "../../faces/faceSetting";
 import { ThreadFace } from "../../faces/ThreadFace";
+import { useRowColors } from "../../sidebarColors/rowColorSetting";
+import { isPlanReady, needsYouTint } from "../../sidebarColors/rowColors.logic";
+import { UncommittedLines } from "../../sidebarColors/UncommittedLines";
 import { LiveThread, useLiveThread } from "../../sidebarAgents/LiveThread";
 import { isLiveMood, rowMood } from "../../sidebarAgents/rowMood.logic";
 
@@ -269,6 +273,10 @@ function terminalProcessLabel(count: number, resolve: MessageResolver): string {
 // The compact provider's account tab ring reaches past the icon's right edge, and the tab hangs
 // below it. A clipped line ending in it keeps room past its right edge without moving its items.
 const LINE_BADGE_ROOM_CLASS_NAME = "-mr-0.75 pr-0.75";
+const ROW_TINT_CLASS_NAMES = {
+  amber: "bg-warning/12 hover:bg-warning/18",
+  red: "bg-destructive/12 hover:bg-destructive/18",
+} as const;
 const DIMMED_PROJECT_ICON_CLASS_NAME =
   "opacity-40 grayscale group-focus-within/sidebar-row:opacity-100 group-focus-within/sidebar-row:grayscale-0 group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0";
 
@@ -730,6 +738,7 @@ const TOP_STATUS_ICONS = {
   approval: ShieldAlertFilledIcon,
   failed: CircleAlertFilledIcon,
   done: CircleCheckFilledIcon,
+  plan: ListTodoIcon,
   woke: AlarmClockFilledIcon,
 } as const;
 
@@ -863,7 +872,11 @@ export function resolveSidebarThreadStatus(
 }
 
 export function ThreadTopStatusLabel(props: {
-  topStatus: NonNullable<ReturnType<typeof resolveSidebarThreadStatus>["topStatus"]>;
+  topStatus: {
+    readonly label: string;
+    readonly icon: keyof typeof TOP_STATUS_ICONS;
+    readonly className: string;
+  };
   status: ThreadListStatus;
   thread: Pick<SidebarThreadSummary, "environmentId" | "latestRun" | "runtime">;
 }) {
@@ -1138,21 +1151,42 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     ? resolveThreadCurrentPullRequestLink(thread.pullRequests)
     : null;
 
-  const { isUnread, status, isWoke, topStatus } = resolveSidebarThreadStatus(
-    thread,
-    lastVisitedAt,
-    props.wokeAt,
-    gt,
-  );
-  const shouldRecede = shouldRecedeThreadListRow({
-    status,
+  const {
     isUnread,
+    status,
     isWoke,
-    isActive: props.isActive,
-    isSelected,
-  });
-  const isWokeStatus = topStatus?.icon === "woke";
+    topStatus: threadStatus,
+  } = resolveSidebarThreadStatus(thread, lastVisitedAt, props.wokeAt, gt);
   const mood = rowMood({ status, isUnread, lastRun: thread.latestRun?.status });
+  const colors = useRowColors();
+  const isSettled = variantAction === "unsettle";
+  const showsPlan =
+    colors.shows("plan") &&
+    !isSettled &&
+    (threadStatus === null || threadStatus.icon === "done") &&
+    isPlanReady(thread);
+  const tint =
+    colors.shows("needsYou") && !isSettled ? needsYouTint(mood, status === "limited") : null;
+  const topStatus = showsPlan
+    ? {
+        label: gt({ context: "thread status: a plan waits for the user" })`Plan ready`,
+        icon: "plan" as const,
+        className: "text-violet-600 dark:text-violet-300",
+      }
+    : threadStatus && tint === "amber"
+      ? // The label agrees with its row: a question is violet in T3 Code's own colors.
+        { ...threadStatus, className: "text-warning-foreground" }
+      : threadStatus;
+  const shouldRecede =
+    !showsPlan &&
+    shouldRecedeThreadListRow({
+      status,
+      isUnread,
+      isWoke,
+      isActive: props.isActive,
+      isSelected,
+    });
+  const isWokeStatus = topStatus?.icon === "woke";
   const { mode: faceMode } = useFaceMode();
   const hasFace = showsFace(faceMode, mood);
 
@@ -1335,14 +1369,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       ? "bg-sidebar-row-active text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70 forced-colors:outline-2 forced-colors:outline-solid forced-colors:-outline-offset-2"
       : isSelected || props.isMenuOpen || props.sweepAction !== null
         ? "bg-sidebar-row-selected text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
-        : hasUnsentDraft
-          ? cn(
-              groupTint ? groupedDraftSurfaceClassName : draftSurfaceClassName,
-              "text-sidebar-foreground",
-            )
-          : shouldRecede
-            ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
-            : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
+        : tint
+          ? cn(ROW_TINT_CLASS_NAMES[tint], "text-sidebar-foreground")
+          : hasUnsentDraft
+            ? cn(
+                groupTint ? groupedDraftSurfaceClassName : draftSurfaceClassName,
+                "text-sidebar-foreground",
+              )
+            : shouldRecede
+              ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
+              : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
     shouldRecede &&
       (status === "preparing" || status === "working") &&
       "opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
@@ -1612,6 +1648,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {environmentIcon}
       </SharedTooltipTrigger>
     );
+  const isWrongBranch = colors.shows("branch") && branchMismatch !== null;
   // A worktree's own icon names its branch too, so icon only keeps it for worktree threads.
   const compactBranch = checkoutThread.worktreePath?.trim() ? (
     <ThreadWorktreeIndicator thread={checkoutThread} />
@@ -1627,10 +1664,23 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       side="top"
       label={<bdi dir="ltr">{checkoutThread.branch}</bdi>}
     >
-      <GitBranchIcon aria-hidden className="size-3 shrink-0 text-icon-muted" />
+      <GitBranchIcon
+        aria-hidden
+        className={cn(
+          "size-3 shrink-0",
+          isWrongBranch ? "text-warning-foreground" : "text-icon-muted",
+        )}
+      />
     </SharedTooltipTrigger>
   ) : null;
   const worktreeIndicator = <ThreadWorktreeIndicator thread={checkoutThread} />;
+  const uncommittedLines =
+    colors.shows("lines") && leaseLiveStatus && checkoutThread.worktreePath && !isSettled ? (
+      <UncommittedLines
+        environmentId={thread.environmentId}
+        worktreePath={checkoutThread.worktreePath}
+      />
+    ) : null;
   const branchName = checkoutThread.branch ? (
     <MiddleTruncate value={checkoutThread.branch} showTitle={false} />
   ) : null;
@@ -1656,13 +1706,19 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <span
             role="img"
             aria-label={subagentsLabel}
-            className="inline-flex shrink-0 items-center gap-1 text-secondary-label text-xs"
+            className={cn(
+              "inline-flex shrink-0 items-center gap-1 text-xs",
+              colors.shows("subagents") ? "text-info-foreground" : "text-secondary-label",
+            )}
           />
         }
         side="top"
         label={subagentsLabel}
       >
-        <BotIcon aria-hidden className="size-3.5 shrink-0 text-icon-muted" />
+        <BotIcon
+          aria-hidden
+          className={cn("size-3.5 shrink-0", !colors.shows("subagents") && "text-icon-muted")}
+        />
         {runningSubagents}
       </SharedTooltipTrigger>
     ) : null;
@@ -1707,18 +1763,24 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         );
       case "branch":
         if (!checkoutThread.branch) return null;
-        return token.form === "compact" ? (
-          compactBranch
-        ) : (
-          <span
-            className={cn(
-              "flex items-center gap-1.5 text-secondary-label text-xs",
-              sidebarRowItemFlexClassName(token, titleStretches),
+        return (
+          <>
+            {token.form === "compact" ? (
+              compactBranch
+            ) : (
+              <span
+                className={cn(
+                  "flex items-center gap-1.5 text-xs",
+                  isWrongBranch ? "text-warning-foreground" : "text-secondary-label",
+                  sidebarRowItemFlexClassName(token, titleStretches),
+                )}
+              >
+                {worktreeIndicator}
+                <span className="flex min-w-0">{branchName}</span>
+              </span>
             )}
-          >
-            {worktreeIndicator}
-            <span className="flex min-w-0">{branchName}</span>
-          </span>
+            {uncommittedLines}
+          </>
         );
       case "terminals":
         return runningTerminalIds.length > 0 ? terminalStatusIcon : null;

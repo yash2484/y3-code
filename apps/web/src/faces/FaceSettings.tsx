@@ -31,6 +31,8 @@ const STYLE_LABELS: Record<AvatarStyle, string> = {
   critters: msg("Critters"),
   ballers: msg("Ballers"),
   hoops: msg("Hoop"),
+  jerseys: msg("Jerseys"),
+  balls: msg("Game balls"),
 };
 /** Threads whose avatars differ in every way a style can vary. */
 const SAMPLES = [

@@ -454,6 +454,35 @@ const subscribeConfig = () =>
       configSubscribers.delete(queue);
     };
   });
+interface FakeCheckout {
+  readonly branch: string;
+  /** Uncommitted lines. */
+  readonly insertions: number;
+  readonly deletions: number;
+}
+let checkouts: Readonly<Record<string, FakeCheckout>> = {};
+
+/** The git state of these folders, until disposed. Any other folder never answers. */
+export function setFakeCheckouts(byPath: Readonly<Record<string, FakeCheckout>>): Disposable {
+  checkouts = byPath;
+  return { [Symbol.dispose]: () => void (checkouts = {}) };
+}
+
+function vcsSnapshot({ branch, deletions, insertions }: FakeCheckout): VcsStatusStreamEvent {
+  return {
+    _tag: "snapshot",
+    local: {
+      isRepo: true,
+      hasPrimaryRemote: false,
+      isDefaultRef: false,
+      refName: branch,
+      hasWorkingTreeChanges: insertions + deletions > 0,
+      workingTree: { files: [], insertions, deletions },
+    },
+    remote: null,
+  };
+}
+
 let vcsStatusSubscriber: Queue.Queue<VcsStatusStreamEvent> | null = null;
 
 const subscribe = <A>(first: ReadonlyArray<A>, register?: (queue: Queue.Queue<A>) => () => void) =>
@@ -546,13 +575,20 @@ const handlers: Record<string, RpcHandler> = {
         : [],
     });
   },
-  [WS_METHODS.subscribeVcsStatus]: () =>
-    subscribe<VcsStatusStreamEvent>([], (queue) => {
-      vcsStatusSubscriber = queue;
-      return () => {
-        if (vcsStatusSubscriber === queue) vcsStatusSubscriber = null;
-      };
-    }),
+  [WS_METHODS.subscribeVcsBranch]: ({ cwd }: { readonly cwd: string }) => {
+    const checkout = checkouts[cwd];
+    return checkout ? subscribe([{ refName: checkout.branch, isRepo: true }]) : Stream.never;
+  },
+  [WS_METHODS.subscribeVcsStatus]: ({ cwd }: { readonly cwd: string }) =>
+    subscribe<VcsStatusStreamEvent>(
+      checkouts[cwd] ? [vcsSnapshot(checkouts[cwd])] : [],
+      (queue) => {
+        vcsStatusSubscriber = queue;
+        return () => {
+          if (vcsStatusSubscriber === queue) vcsStatusSubscriber = null;
+        };
+      },
+    ),
   [WS_METHODS.subscribeServerConfig]: subscribeConfig,
 };
 

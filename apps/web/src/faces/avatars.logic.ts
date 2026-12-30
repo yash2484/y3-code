@@ -1,6 +1,7 @@
 import { BALLER_LOOKS, BALLER_SKINS, drawBaller } from "./ballers.logic";
 import {
   EYE_COLOR,
+  type FaceColor,
   FACE_COLORS,
   FACE_TINTS,
   faceFor,
@@ -9,10 +10,12 @@ import {
   hash,
   IDLE_TINT,
 } from "./faces.logic";
+import { drawJersey, JERSEY_NUMBERS, JERSEY_TRIMS } from "./jerseys.logic";
+import { drawBall, PANEL_COLORS } from "./balls.logic";
 import { BOARDS, drawHoop } from "./hoops.logic";
 import { type Cells, idleGray, type Layer, layersOf } from "./pixels.logic";
 
-export const AVATAR_STYLES = ["critters", "ballers", "hoops"] as const;
+export const AVATAR_STYLES = ["critters", "ballers", "hoops", "jerseys", "balls"] as const;
 export type AvatarStyle = (typeof AVATAR_STYLES)[number];
 
 /** Tan is lost against skin, and orange behind the ball. */
@@ -42,13 +45,29 @@ function critter(seed: string, mood: FaceMood): Layer[] {
 
 function draw(style: Exclude<AvatarStyle, "critters">, seed: string, mood: FaceMood): Cells {
   const pick = picker(seed);
-  const color = FACE_TINTS[pick(TEAM_COLORS)].base;
+  const colorOf = (colors: ReadonlyArray<FaceColor>) => FACE_TINTS[pick(colors)].base;
   const cells: Cells = [];
-  if (style === "ballers") {
-    const look = { band: color, look: pick(BALLER_LOOKS), skin: pick(BALLER_SKINS) };
-    drawBaller(cells, look, mood);
-  } else {
-    drawHoop(cells, { color, board: pick(BOARDS) }, mood);
+  switch (style) {
+    case "ballers":
+      drawBaller(
+        cells,
+        { band: colorOf(TEAM_COLORS), look: pick(BALLER_LOOKS), skin: pick(BALLER_SKINS) },
+        mood,
+      );
+      break;
+    case "hoops":
+      drawHoop(cells, { color: colorOf(TEAM_COLORS), board: pick(BOARDS) }, mood);
+      break;
+    case "jerseys":
+      drawJersey(
+        cells,
+        { color: colorOf(FACE_COLORS), trim: pick(JERSEY_TRIMS), number: pick(JERSEY_NUMBERS) },
+        mood,
+      );
+      break;
+    case "balls":
+      drawBall(cells, { color: colorOf(FACE_COLORS), panels: pick(PANEL_COLORS) }, mood);
+      break;
   }
   return mood === "idle" ? cells.map((fill) => fill && idleGray(fill)) : cells;
 }
