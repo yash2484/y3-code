@@ -9,6 +9,7 @@ import {
   placeInSplit,
   removeFromSplit,
   splitCapacity,
+  splitCellsOf,
   splitCellsAtom,
   splitLayout,
   splitMembers,
@@ -82,6 +83,9 @@ const splitPlaceAtom = Atom.family((threadKey: string) =>
     return `${pane.column}${pane.row}${pane.columnSpan}${pane.rowSpan}`;
   }),
 );
+
+const isSameThread = (a: ScopedThreadRef, b: ScopedThreadRef) =>
+  scopedThreadKey(a) === scopedThreadKey(b);
 
 const readSplit = () => appAtomRegistry.get(threadSplitAtom);
 
@@ -179,6 +183,15 @@ export function useSplitMembers() {
   return useAtomValue(splitMembersAtom);
 }
 
+export const isInSplit = (ref: ScopedThreadRef) =>
+  appAtomRegistry.get(splitMembersAtom).some((member) => isSameThread(member, ref));
+
+export function useIsInSplit(ref: ScopedThreadRef) {
+  return useAtomValue(splitMembersAtom, (members) =>
+    members.some((member) => isSameThread(member, ref)),
+  );
+}
+
 /** Names the thread on screen, so the sidebar can mark the panes around it. */
 export function showSplitOf(main: ScopedThreadRef): () => void {
   appAtomRegistry.set(shownMainAtom, main);
@@ -210,13 +223,22 @@ export function splitCandidate(other: ScopedThreadRef, fallback = false) {
     : shell.deletedAt == null && filterSearchableThreads([shell]).length > 0;
 }
 
-function canShowInPane(main: ScopedThreadRef, other: ScopedThreadRef, fromSearch: boolean) {
-  return (
-    splitCandidate(other, fromSearch) &&
-    readEnvironment(other.environmentId)?.connection.phase === "connected" &&
-    !isThreadPoppedOut(main) &&
-    !isThreadPoppedOut(other)
-  );
+const canFillPane = (ref: ScopedThreadRef, fromSearch = false) =>
+  splitCandidate(ref, fromSearch) &&
+  readEnvironment(ref.environmentId)?.connection.phase === "connected" &&
+  !isThreadPoppedOut(ref);
+
+const canShowInPane = (main: ScopedThreadRef, other: ScopedThreadRef, fromSearch: boolean) =>
+  canFillPane(other, fromSearch) && !isThreadPoppedOut(main);
+
+/** The threads a split made of these would show, or none when fewer than two can be. */
+export const splitMembersOf = (refs: readonly ScopedThreadRef[]) =>
+  splitMembers(splitCellsOf(refs.filter((ref) => canFillPane(ref))));
+
+/** Replaces the split. Opening one of its threads then shows as many panes as there is room for. */
+export function splitTogether(refs: readonly ScopedThreadRef[]) {
+  setZoomed(false);
+  setCells(splitCellsOf(refs));
 }
 
 export function canOpenSplit(main: ScopedThreadRef, other: ScopedThreadRef) {
@@ -251,14 +273,15 @@ export async function startThreadBeside(start: () => Promise<unknown>) {
 
 /**
  * Call before opening a new thread. In a split it gets a pane of its own, or the active one when
- * the split is full; otherwise it opens alone.
+ * the split is full; otherwise it opens alone. An empty draft is used again, so one that waits in a
+ * split that is not on screen leaves it.
  */
 export function placeNewThread(ref: ScopedThreadRef) {
   const main = appAtomRegistry.get(shownMainAtom);
-  if (main === null || scopedThreadKey(main) === scopedThreadKey(ref)) return;
+  if (main !== null && isSameThread(main, ref)) return;
   const split = appAtomRegistry.get(roomySplitAtom);
-  const { peers } = splitLayout(split, main);
-  if (peers.length === 0 && !newThreadJoins) return;
+  const isSplit = main !== null && splitLayout(split, main).peers.length > 0;
+  if (main === null || (!isSplit && !newThreadJoins)) return closeSplit(ref);
   setZoomed(false);
   const added = addToSplit(split, main, ref);
   if (added !== split.cells) setCells(added);
@@ -351,6 +374,7 @@ export function setPairStacked(stacked: boolean) {
 }
 
 export function closeSplit(ref: ScopedThreadRef) {
+  if (!isInSplit(ref)) return;
   setCells(removeFromSplit(readSplit().cells, ref));
 }
 

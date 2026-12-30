@@ -58,6 +58,7 @@ import {
   type SplitDrop,
 } from "../../threadSplitStore";
 import { Button } from "../ui/button";
+import { SplitThreadFace } from "../sidebar/SplitThreadFace";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { HiddenThreadContext } from "./backgroundThread";
 import { EmbeddedThread } from "./EmbeddedThread";
@@ -523,6 +524,7 @@ export function SplitPaneHeader({
   const isZoomed = useIsZoomed() && active;
   const name = (
     <>
+      {unavailable ? null : <SplitThreadFace threadRef={threadRef} />}
       {projectTitle ? (
         <span className="max-w-2/5 shrink-0 truncate opacity-70" dir={textDirection(projectTitle)}>
           {projectTitle}

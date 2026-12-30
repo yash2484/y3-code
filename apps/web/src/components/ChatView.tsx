@@ -405,6 +405,7 @@ import { resolveScrollToEndClearance } from "./composerFooterLayout";
 import { ChatHeader } from "./chat/ChatHeader";
 import { SplitThreadPanes } from "./chat/SplitThreadPanes";
 import { useSplitPaneActionHandler } from "./chat/useSplitPaneActions";
+import { useIsInSplit } from "../threadSplitStore";
 import { useSideChat } from "./chat/useSideChat";
 import { sideThreadComposer, sideThreadKindOf } from "@t3tools/client-runtime/side-thread";
 import { useOpenSurfaceInMainView } from "../hooks/useOpenSurfaceInMainView";
@@ -2025,8 +2026,9 @@ export default function ChatView(props: ChatViewProps) {
     backgroundSubmissionPending,
     hasWorktreeSetupCard: worktreeSetup !== null,
   });
-  // y3 Code's Home is the page of a new, empty thread.
-  const isHome = isDraftHeroState && draftId !== null;
+  const isInSplit = useIsInSplit(routeThreadRef);
+  // y3 Code's Home is the page of a new, empty thread. In a split that is one pane, too small for it.
+  const isHome = isDraftHeroState && draftId !== null && !isInSplit;
   const {
     transitionGroupRef: draftHeroTransitionGroupRef,
     composerAnchorRef: draftHeroComposerAnchorRef,
@@ -4218,6 +4220,7 @@ export default function ChatView(props: ChatViewProps) {
   const splitMain =
     !embedded &&
     !poppedOut &&
+    !isHome &&
     (isServerThread ? isListedThreadLineage(activeThread.lineage) : draftId !== null)
       ? routeThreadRef
       : null;

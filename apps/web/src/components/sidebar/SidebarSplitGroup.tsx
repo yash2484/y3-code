@@ -26,6 +26,7 @@ import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { SidebarGroup } from "../ui/sidebar";
 import { resolveSidebarThreadStatus, TopStatusIcon } from "./SidebarThreadRow";
+import { SplitThreadFace } from "./SplitThreadFace";
 import { SplitPlaceIcon } from "./SplitPlaceIcon";
 
 /**
@@ -164,7 +165,12 @@ function SplitRow({
             <Grid2x2Icon aria-hidden className="size-3.5 text-sidebar-muted-foreground/60" />
           )}
         </span>
-        {project ? <ProjectFavicon project={project} className="size-4 shrink-0" /> : null}
+        <SplitThreadFace
+          threadRef={threadRef}
+          fallback={
+            project ? <ProjectFavicon project={project} className="size-4 shrink-0" /> : null
+          }
+        />
         <span
           className={cn("min-w-0 flex-1 truncate text-sm", isOpen && "font-medium")}
           dir={textDirection(title)}

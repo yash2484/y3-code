@@ -19,15 +19,18 @@ import {
 import type { TimestampFormat } from "@t3tools/contracts/settings";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
+import { useNavigate } from "@tanstack/react-router";
 import * as Schema from "effect/Schema";
 import { useLayoutEffect, useState } from "react";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import { useDeadlinePassed } from "../../hooks/useDeadline";
 import { observeResize } from "~/lib/observeResize";
+import { openSplitThread } from "../../splitThreadRoute";
+import { splitMembersOf, splitTogether } from "../../threadSplitStore";
 import { useUiStateStore } from "../../uiStateStore";
 import { pickSnoozePreset, resolveSnoozePresets, type SnoozePreset } from "../Sidebar.snooze";
 import { requestCustomSnooze } from "../customSnoozeDialogStore";
-import type { ScopedProjectRef } from "@t3tools/contracts/environment";
+import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
 import type { ProjectIconColor } from "@t3tools/contracts/project";
 import { T, useGT, useMessages } from "gt-react";
@@ -36,6 +39,7 @@ import {
   ClockIcon,
   ChevronDownIcon,
   CircleCheckIcon,
+  Columns2Icon,
   EllipsisIcon,
   PencilIcon,
   PinIcon,
@@ -267,6 +271,8 @@ export function SidebarThreadGroup(props: {
 }) {
   const gt = useGT();
   const { group, active, collapsed, members, id, section } = props.outline;
+  const navigate = useNavigate();
+  const [splitRefs, setSplitRefs] = useState<readonly ScopedThreadRef[]>([]);
   const settled = section === "settled";
   const snoozed = section === "snoozed";
   const m = useMessages();
@@ -309,6 +315,7 @@ export function SidebarThreadGroup(props: {
     const now = new Date();
     setSnoozeGateNowMs(now.getTime());
     setDestinations(props.newThreadDestinations());
+    setSplitRefs(splitMembersOf(members.map((t) => scopeThreadRef(t.environmentId, t.id))));
     if (!snoozed) setPresets(resolveSnoozePresets(now, props.timestampFormat, environmentId, m));
   };
   const sharedWake = props.outline.sharedWakeAt;
@@ -528,6 +535,22 @@ export function SidebarThreadGroup(props: {
               <T>New thread in group</T>
             </MenuItem>
           )}
+          {splitRefs.length > 1 ? (
+            <MenuItem
+              onClick={() => {
+                splitTogether(splitRefs);
+                void openSplitThread(navigate, splitRefs[0]!);
+              }}
+            >
+              <Columns2Icon />
+              <T>Open in split view</T>
+              {members.length > splitRefs.length ? (
+                <MenuItemDetail>
+                  {gt`${{ count: splitRefs.length }} of ${{ total: members.length }}`}
+                </MenuItemDetail>
+              ) : null}
+            </MenuItem>
+          ) : null}
           <MenuSeparator />
           {threadGroupPinnable(section) ? (
             <MenuItem disabled={!props.canPin} onClick={() => props.onPin(id)}>

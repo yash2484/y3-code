@@ -1,4 +1,4 @@
-import { scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { isIndefiniteSnooze } from "@t3tools/client-runtime/state/thread-settled";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { AnyRouter } from "@tanstack/react-router";
@@ -32,6 +32,7 @@ import { primaryServerKeybindingsAtom } from "../state/server";
 import { environmentThreadShells } from "../state/threads";
 import { revealThreadPopout } from "../threadPopoutStore";
 import { resolveThreadRouteTarget } from "../threadRoutes";
+import { isInSplit } from "../threadSplitStore";
 import {
   readRemovals,
   homeThreads,
@@ -152,6 +153,7 @@ export function openHome(router: AnyRouter) {
     draft !== null &&
     draft.promotedTo == null &&
     readThreadShell(draft) === null &&
+    !isInSplit(scopeThreadRef(draft.environmentId, draft.threadId)) &&
     hasUnsentContent(lastDraftId)
   ) {
     void router.navigate({ to: "/draft/$draftId", params: { draftId: lastDraftId } });

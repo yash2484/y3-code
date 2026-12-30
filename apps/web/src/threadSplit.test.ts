@@ -11,6 +11,7 @@ import {
   placeInSplit,
   removeFromSplit,
   splitCapacity,
+  splitCellsOf,
   splitLayout,
   splitLineParts,
   splitLinesFor,
@@ -51,6 +52,18 @@ describe("thread split", () => {
     });
     expect(steps).toEqual(["ABAB", "ABAC", "ABDC", "ABDC"]);
     expect(textOf(addToSplit(splitOf("ABAB"), refs.A, { ...refs.B }))).toBe("ABAB");
+  });
+
+  it("shows several threads together, the first four of more", () => {
+    const together = (text: string) => textOf(splitCellsOf(cellsOf(text)));
+    expect(["", "A", "AB", "ABC", "ABCD", "ABCDE"].map(together)).toEqual([
+      "",
+      "",
+      "ABAB",
+      "ABAC",
+      "ABCD",
+      "ABCD",
+    ]);
   });
 
   it("puts a dropped thread on the chosen edge of the chosen pane", () => {

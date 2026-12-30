@@ -196,6 +196,12 @@ export function addToSplit(
   return split.cells;
 }
 
+/** The first four of these threads, in reading order. One thread is no split. */
+export function splitCellsOf([a, b, c, d]: readonly ScopedThreadRef[]): SplitCells {
+  if (!a || !b) return [];
+  return [a, b, d ? (c ?? a) : a, d ?? c ?? b];
+}
+
 /** A neighbour that stays a rectangle grows into the closed pane. */
 export function removeFromSplit(cells: SplitCells, ref: ScopedThreadRef): SplitCells {
   const removed = indexesOf(cells, ref);

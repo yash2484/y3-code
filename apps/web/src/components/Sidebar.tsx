@@ -3461,6 +3461,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         setMenuThreadKey(threadKey);
         // The menu item the user reads decides the action, also when the pop-out closes meanwhile.
         const wasPoppedOut = isThreadPoppedOut(threadRef);
+        const openRef = readShownSplitThread();
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
             buildSidebarThreadMenuItems(
@@ -3493,8 +3494,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                 // With Labs off, an open window still offers its way back.
                 canPopout: threadPopoutsSupported && (threadPopoutWindowsEnabled || wasPoppedOut),
                 isPoppedOut: wasPoppedOut,
-                canSplit:
-                  routeTarget?.kind === "server" && canOpenSplit(routeTarget.threadRef, threadRef),
+                canSplit: openRef !== null && canOpenSplit(openRef, threadRef),
                 ...(threadKey === routeThreadKey
                   ? { shortcutLabel: (command) => shortcutLabelForCommand(keybindings, command) }
                   : {}),
@@ -3583,7 +3583,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             return;
           }
           case "split":
-            if (routeTarget?.kind === "server") splitWith(routeTarget.threadRef, threadRef);
+            if (openRef) splitWith(openRef, threadRef);
             return;
           case "popout":
             if (wasPoppedOut) closeThreadPopout(threadRef);
