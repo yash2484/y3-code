@@ -307,6 +307,52 @@ it("offers no answer to a request the window leaves no room to read", async () =
   await expect.element(inCard.button("Approve")).not.toBeInTheDocument();
 });
 
+/** Needs faked time: after each drop the app waits longer before it reconnects. */
+async function connectionIsBack() {
+  const approve = inCard.button("Approve");
+  for (let passed = 0; passed < 60_000 && !approve.query()?.matches(":enabled"); passed += 20) {
+    await passTime(20);
+  }
+  expect(approve.element()).toBeEnabled();
+}
+
+/**
+ * Loses the connection, and checks that the buttons wait again once it is back. The first drop in
+ * this file is shorter than their wait.
+ */
+async function loseConnectionBriefly() {
+  using _timers = fakeTimers();
+  const approve = inCard.button("Approve");
+  const isWaiting = () => approve.element().closest("[inert]") !== null;
+  {
+    using _lost = dropConnection();
+    await passTime(40);
+    await expect.element(approve).toBeDisabled();
+    await expect.element(inCard.text(/You can answer once the connection is back/)).toBeVisible();
+  }
+  await connectionIsBack();
+  expect(isWaiting()).toBe(true);
+  await passTime(600);
+  expect(isWaiting()).toBe(false);
+}
+
+it("keeps a request it had room for when its own messages take some of that room", async () => {
+  using _faces = setup();
+  const lines = Array.from({ length: 30 }, (_, index) => `echo step-${index}`).join("\n");
+  using _environment = installFakeEnvironment([asksInstead(approval("snug", 3), lines)]);
+  using _size = { [Symbol.dispose]: () => (document.documentElement.style.fontSize = "") };
+  await using _app = await openSidebar();
+  document.documentElement.style.fontSize = "32px";
+  await page.viewport(1000, 440);
+  await openCard("snug");
+  await inCard.button("Approve").click();
+  await vi.waitFor(() => expect(answers()).toHaveLength(1));
+  await rejectPendingCommand("The agent has already stopped.");
+  await expect.element(inCard.text("The agent has already stopped.")).toBeVisible();
+  await expect.element(inCard.button("Approve")).toBeEnabled();
+  await loseConnectionBriefly();
+});
+
 it("turns the answers off while the connection is lost, and says why", async () => {
   using _faces = setup();
   using _environment = installFakeEnvironment([approval("link", 3), threadWithHistory("docs", 1)], {
@@ -317,17 +363,15 @@ it("turns the answers off while the connection is lost, and says why", async () 
   await using _app = await openSidebar({}, `/${ENVIRONMENT_ID}/docs`);
   await vi.waitFor(() => rowOf("link"));
   {
-    using _lost = dropConnection();
-    await openCard("link");
-    await expect.element(inCard.text(/^Not connected, so this may be out of date/)).toBeVisible();
+    using _timers = fakeTimers();
+    {
+      using _lost = dropConnection();
+      await openCard("link");
+      await expect.element(inCard.text(/^Not connected, so this may be out of date/)).toBeVisible();
+    }
+    await connectionIsBack();
   }
-  await expect.element(inCard.button("Approve")).toBeEnabled();
-  {
-    using _lost = dropConnection();
-    await expect.element(inCard.button("Approve")).toBeDisabled();
-    await expect.element(inCard.text(/You can answer once the connection is back/)).toBeVisible();
-  }
-  await expect.element(inCard.button("Approve")).toBeEnabled();
+  await loseConnectionBriefly();
   await inCard.button("Approve").click();
   await vi.waitFor(() => expect(answers()).toMatchObject([{ decision: "accept" }]));
 });
@@ -435,7 +479,8 @@ it("shows what a working agent does, and leaves an idle thread's card as it was"
   expect(cardElement()!.querySelectorAll("[data-mood]")).toHaveLength(3);
 
   await openCard("docs");
-  await vi.waitFor(() => expect(isThreadLoaded("menu")).toBe(false));
+  // A row keeps its thread loaded for a second after the pointer leaves it.
+  await vi.waitFor(() => expect(isThreadLoaded("menu")).toBe(false), { timeout: 5000 });
   expect(cardElement()!.innerText.split("\n").filter(Boolean)).toEqual([
     "Thread docs",
     "RR",

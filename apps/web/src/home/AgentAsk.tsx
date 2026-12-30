@@ -286,7 +286,11 @@ function Question(props: {
 
 const Failure = ({ text }: { readonly text: string | null }) =>
   text === null ? null : (
-    <p role="alert" className="wrap-anywhere min-h-lh overflow-y-auto text-destructive-foreground">
+    <p
+      role="alert"
+      data-agent-notice
+      className="wrap-anywhere min-h-lh overflow-y-auto text-destructive-foreground"
+    >
       {text}
     </p>
   );

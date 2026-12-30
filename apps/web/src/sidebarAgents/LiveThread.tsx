@@ -126,6 +126,16 @@ function Loaded({ item, root }: { readonly item: ActiveThread; readonly root: st
   );
 }
 
+/** What the card's own messages take from a request. They come after it was read, and may go. */
+const roomOfNotices = (section: HTMLElement) =>
+  [...section.querySelectorAll<HTMLElement>("[data-agent-notice]")].reduce(
+    (room, notice) =>
+      room +
+      notice.offsetHeight +
+      Number.parseFloat(getComputedStyle(notice.parentElement!).rowGap),
+    0,
+  );
+
 const Note = (props: { readonly className: string; readonly children: string }) => (
   <p dir="auto" className={cn("wrap-anywhere line-clamp-4 text-pretty text-sm", props.className)}>
     {props.children}
@@ -147,8 +157,14 @@ function Asking(props: {
   const [note] = useState(props.note);
   const isConnected = useEnvironmentConnected(props.item.thread.environmentId);
   // The buttons move and work again when the connection is back, so that starts another moment.
-  const [settledWhile, setSettledWhile] = useState<boolean | null>(null);
-  const isReady = settledWhile === isConnected;
+  const [wasConnected, setWasConnected] = useState(isConnected);
+  const [moment, setMoment] = useState(1);
+  const [settledMoment, setSettledMoment] = useState(0);
+  if (wasConnected !== isConnected) {
+    setWasConnected(isConnected);
+    setMoment(moment + 1);
+  }
+  const isReady = settledMoment === moment;
   const [isCramped, setCramped] = useState(false);
   const [layer, setLayer] = useState<HTMLElement | null>(null);
   const section = useRef<HTMLDivElement>(null);
@@ -156,9 +172,9 @@ function Asking(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer lets a click meant for what was there before pass
   useEffect(() => {
     if (isReady) return;
-    const timer = setTimeout(() => setSettledWhile(isConnected), SETTLE_MS);
+    const timer = setTimeout(() => setSettledMoment(moment), SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [isReady, isConnected]);
+  }, [isReady, moment]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows how much of the request the window leaves in view
   useEffect(() => {
     const request = section.current?.querySelector("[data-agent-request]");
@@ -167,7 +183,8 @@ function Asking(props: {
       if (request.getClientRects().length === 0) return;
       const needed = MIN_REQUEST_LINES * Number.parseFloat(getComputedStyle(request).lineHeight);
       // Stays so while the card is open: with the buttons gone there would be room again.
-      if (request.clientHeight + 1 < Math.min(request.scrollHeight, needed)) setCramped(true);
+      const room = request.clientHeight + roomOfNotices(section.current!);
+      if (room + 1 < Math.min(request.scrollHeight, needed)) setCramped(true);
     });
   }, []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the card once the request is laid out
@@ -258,7 +275,7 @@ function CannotAnswer({ item }: { readonly item: ActiveThread }): ReactNode {
   const isDenied = useEnvironmentScopeDenied(environmentId, AuthOrchestrationOperateScope);
   if (isConnected && !isDenied) return null;
   return (
-    <p className="shrink-0 text-muted-foreground text-sm">
+    <p data-agent-notice className="shrink-0 text-muted-foreground text-sm">
       {isDenied ? (
         <T>This connection cannot change threads.</T>
       ) : (
