@@ -177,15 +177,11 @@ function SplitRow({
         >
           {title}
         </span>
+        {/* Only the icon: the word would leave little of the name, and the thread's own row has it. */}
         {status ? (
-          <span
-            className={cn(
-              "inline-flex shrink-0 items-center gap-1 text-xs font-medium",
-              status.className,
-            )}
-          >
+          <span className={cn("shrink-0", status.className)}>
             <TopStatusIcon icon={status.icon} />
-            {status.label}
+            <span className="sr-only">{status.label}</span>
           </span>
         ) : null}
       </SharedTooltipTrigger>

@@ -2,6 +2,20 @@
 
 What changed in each version of y3 Code, my personal build on top of T3 Code. T3 Code has its own version numbers, so an entry says when y3 Code moves to a new T3 Code release. All versions so far are based on T3 Code 0.1.18.
 
+## Version 1.6, 31 December 2026
+
+Two to four threads side by side. The split view comes from [t3code-quadrant](https://github.com/ozenalp22/t3code-quadrant) by ozenalp22, and is fitted here to y3 Code's Home, faces and menus.
+
+- Right-click a thread and choose "Open in split view", or drag it from the sidebar to the edge of a pane. Alt+click adds it too. Before, one thread filled the window.
+- Every pane is a full chat, so you can read, reply, approve and stop in each one. The blue outline marks the pane that the terminal, the right panel and the thread's details belong to.
+- Each pane has its thread's face and name at the top, with buttons to make it fill the window or close it.
+- Drag a pane by its top bar to move it, and drag the line between panes to resize them. The layout is still there after a restart.
+- Ctrl+Alt with an arrow key goes to another pane, and with Shift it swaps two. Ctrl+Alt+Z fills the window with one, and Ctrl+\ closes it.
+- The sidebar lists the panes under "Split view", which brings you back from another thread or from Home.
+- A new thread started in a split gets a pane of its own.
+- A thread group's menu also has "Open in split view", for its first four threads. Groups are T3 Code's own, under Settings, Labs.
+- Home always has the whole window.
+
 ## Version 1.5.3, 31 December 2026
 
 Two more avatar styles.
@@ -142,6 +156,7 @@ These are running totals, to compare one version with the next.
 
 | Version | T3 Code | Features | Tests added | T3 Code files edited |
 | ------- | ------- | -------: | ----------: | -------------------: |
+| 1.6     | 0.1.18  |        9 |         146 |                   40 |
 | 1.5.3   | 0.1.18  |        8 |         125 |                   28 |
 | 1.5.1   | 0.1.18  |        7 |         115 |                   28 |
 | 1.5     | 0.1.18  |        7 |         105 |                   27 |

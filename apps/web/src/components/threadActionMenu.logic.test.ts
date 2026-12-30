@@ -187,6 +187,7 @@ describe("buildSidebarThreadMenuItems", () => {
           openInEditorLabel: "Open in VS Code",
           revealLabel: "Reveal in File Explorer",
           pullRequestNumber: 128,
+          canSplit: true,
           canPopout: true,
           canMoveWorkspace: true,
           canTurnIntoProject: true,

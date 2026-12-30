@@ -130,7 +130,9 @@ it("opens a thread beside the open one from its menu, and both keep their face",
   expect(paneHeaders()).toHaveLength(0);
 
   await userEvent.click(rowOf("two"), { button: "right" });
-  await userEvent.click(page.getByRole("menuitem", { name: "Open in split view" }));
+  const open = page.getByRole("menuitem", { name: "Open in split view" });
+  expect(open.element().querySelector("svg")).not.toBeNull();
+  await userEvent.click(open);
   await showsLayout("0012 one", "0112 two");
 
   await expect.element(inPane("one").getByText("one: question 0")).toBeVisible();

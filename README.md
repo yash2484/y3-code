@@ -61,11 +61,23 @@ When I point at a thread in the sidebar, its card shows what the agent is doing:
 
 In the sidebar, amber means a thread waits for me, red that it failed and violet that a plan is ready for my go. A thread with its own worktree also shows its uncommitted lines, and a branch turns amber when its folder has moved to another one. Each color has a switch under **Settings → Appearance → Sidebar colors**.
 
+### 9. Several threads side by side
+
+<img src="./.github/readme/y3/split-view.png" width="800" alt="Four threads in a two by two grid, each with its pixel face, name and message box. One waits for approval of a git push command. The sidebar lists the four under Split view" />
+
+I can watch two to four agents at once, each in a full chat with its own message box. A command can be approved in any of the panes.
+
+- **Opening:** I right-click a thread and choose **Open in split view**, or drag it from the sidebar to the edge of a pane. A thread group opens its first four threads together from its own menu.
+- **Arranging:** a pane moves by its header, and the line between two panes sets their size. The layout is still there after a restart.
+- **Finding it again:** the sidebar lists the panes under **Split view**, which leads back to them from any other thread or from Home.
+
+**Ctrl+Alt+arrow** goes to the next pane, **Ctrl+Alt+Z** makes one fill the window and **Ctrl+\\** closes it. This part comes from [t3code-quadrant](https://github.com/ozenalp22/t3code-quadrant) by ozenalp22, which I fitted to Home, the faces and the thread menu.
+
 ## How it is built
 
 T3 Code's desktop app can load a [custom frontend](./docs/user/custom-frontends.md). y3 Code uses that: the official app and server stay installed and unchanged, and my build replaces only the interface. I can switch back at any time with **View → Restore Bundled Frontend**.
 
-My work lives on the `y3` branch, which starts from an official release tag. The current version is **y3 Code 1.5.3**, based on **T3 Code v0.1.18**. [CHANGELOG.md](./CHANGELOG.md) describes what changed in each version.
+My work lives on the `y3` branch, which starts from an official release tag. The current version is **y3 Code 1.6**, based on **T3 Code v0.1.18**. [CHANGELOG.md](./CHANGELOG.md) describes what changed in each version.
 
 When T3 Code publishes a new release, I merge its tag into `y3`, fix any conflicts, run the checks and build again. [FORK.md](./FORK.md) has the steps and lists the files I changed.
 
@@ -99,6 +111,6 @@ In the desktop app, press **Alt**, choose **View → Use Custom Frontend…** an
 
 ## Credit and license
 
-T3 Code is made by [T3 Tools and its contributors](https://github.com/pingdotgg/t3code). Its source code, and my changes to it, are under the [MIT License](./LICENSE). The license does not cover T3 Tools' names, logos or other branding. See their [trademark policy](./TRADEMARK.md).
+T3 Code is made by [T3 Tools and its contributors](https://github.com/pingdotgg/t3code). Its source code, and my changes to it, are under the [MIT License](./LICENSE). The split view is from [t3code-quadrant](https://github.com/ozenalp22/t3code-quadrant), under [its own MIT License](./apps/web/src/components/chat/LICENSE.quadrant). The license does not cover T3 Tools' names, logos or other branding. See their [trademark policy](./TRADEMARK.md).
 
 Please report bugs in T3 Code itself [to the T3 Code project](https://github.com/pingdotgg/t3code/issues), and only after checking that they also happen without this build.
