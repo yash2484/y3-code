@@ -123,7 +123,7 @@ These are running totals, to compare one version with the next.
 
 | Version | T3 Code | Features | Tests added | T3 Code files edited |
 | ------- | ------- | -------: | ----------: | -------------------: |
-| 1.5.1   | 0.1.18  |        7 |         115 |                   27 |
+| 1.5.1   | 0.1.18  |        7 |         115 |                   28 |
 | 1.5     | 0.1.18  |        7 |         105 |                   27 |
 | 1.4     | 0.1.18  |        6 |          89 |                   25 |
 | 1.3     | 0.1.18  |        5 |          59 |                   25 |
