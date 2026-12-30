@@ -2,6 +2,18 @@
 
 What changed in each version of y3 Code, my personal build on top of T3 Code. T3 Code has its own version numbers, so an entry says when y3 Code moves to a new T3 Code release. All versions so far are based on T3 Code 0.1.18.
 
+## Version 1.5, 31 December 2026
+
+The sidebar shows what each agent is doing, and you can answer one without opening it.
+
+- Every thread in the sidebar has its pixel face, the same one it has on Home. On a card it sits at the start of the top line, beside the project's colored icon.
+- Hover a thread whose agent is working and its card shows the latest progress note, what it runs now, how many files it changed and what its subagents do. Before, the card listed only things like the branch and the model.
+- Hover a thread that waits for you and you can approve or decline there, or answer a question that has one set of choices.
+- Approve works only once the request has been on screen for half a second, so a click cannot land on one that has just appeared.
+- If the window is too small to show enough of a request, the card says so and offers no buttons.
+- While a computer is disconnected, its cards say so and their buttons are off.
+- "Thread faces" in Settings, Appearance now covers the sidebar too.
+
 ## Version 1.4, 30 December 2026
 
 Agents open in place on Home, and every thread has its own face.
@@ -100,6 +112,7 @@ These are running totals, to compare one version with the next.
 
 | Version | T3 Code | Features | Tests added | T3 Code files edited |
 | ------- | ------- | -------: | ----------: | -------------------: |
+| 1.5     | 0.1.18  |        7 |         105 |                   27 |
 | 1.4     | 0.1.18  |        6 |          89 |                   25 |
 | 1.3     | 0.1.18  |        5 |          59 |                   25 |
 | 1.2     | 0.1.18  |        4 |          49 |                   23 |
