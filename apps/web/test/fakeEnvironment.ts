@@ -44,6 +44,8 @@ import type {
 } from "@t3tools/client-runtime/connection";
 import type { WsRpcProtocolClient } from "@t3tools/client-runtime/rpc";
 import { DEFAULT_RESOLVED_KEYBINDINGS } from "@t3tools/shared/keybindings";
+// From its own file: the package's index loads the driver, whose fake loads this file.
+import { ConnectionTransientError } from "../../../packages/client-runtime/src/connection/model.ts";
 import { APP_VERSION } from "~/branding";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
@@ -585,8 +587,8 @@ export const fakeDriver = {
     entry: ConnectionCatalogEntry,
   ): Effect.Effect<EnvironmentConnectionLease, ConnectionAttemptError, Scope.Scope> =>
     // Like the real driver, a connection is not up until its session is ready.
-    session.ready.pipe(
-      Effect.as({
+    Effect.suspend(() => (isDown ? Effect.fail(lostConnection()) : session.ready)).pipe(
+      Effect.map(() => ({
         prepared: {
           environmentId: entry.target.environmentId,
           label: entry.target.label,
@@ -595,14 +597,36 @@ export const fakeDriver = {
           httpAuthorization: null,
           target: entry.target,
         },
-        session: { ...session, client: clientOf(entry.target.environmentId) },
+        session: {
+          ...session,
+          closed: Effect.suspend(() => Deferred.await(dropped)),
+          client: clientOf(entry.target.environmentId),
+        },
         refusedRouteIds: [],
-      }),
+      })),
     ),
   preflight: () => Effect.succeed(true),
   checkHost: () => Effect.succeed<RouteCheck>("unchecked"),
 };
 export type FakeDriver = typeof fakeDriver;
+
+let isDown = false;
+let dropped = Deferred.makeUnsafe<never, ConnectionTransientError>();
+const lostConnection = () =>
+  new ConnectionTransientError({ reason: "transport", detail: "The connection was lost." });
+
+/** Closes every connection, until disposed. */
+export function dropConnection(): Disposable {
+  isDown = true;
+  Effect.runSync(Deferred.fail(dropped, lostConnection()));
+  return {
+    [Symbol.dispose]: () => {
+      isDown = false;
+      dropped = Deferred.makeUnsafe();
+      window.dispatchEvent(new Event("online"));
+    },
+  };
+}
 
 const realFetch = globalThis.fetch;
 // The app polls for its environment from import, before a test installs one. Hold that

@@ -27,6 +27,7 @@ import {
 import { NOT_LOADED, refOf } from "../home/homeParts";
 import { homeThreadsAtom } from "../home/homeState";
 import { progressNoteAtom } from "../home/progressNote";
+import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
 import { useEnvironmentConnected } from "../state/environments";
 import { useEnvironmentScopeDenied } from "../state/session";
@@ -34,7 +35,9 @@ import { environmentThreadDetails } from "../state/threads";
 
 const MAX_SUBAGENTS = 3;
 // Longer than a pointer needs to finish a click it had begun.
-const SETTLE_MS = 800;
+const SETTLE_MS = 500;
+// Less of a request than this cannot be judged. It holds the question and the start of a command.
+const MIN_REQUEST_LINES = 4;
 
 /** The thread as Home lists it while its agent works or asks, or null. */
 export function useLiveThread(thread: EnvironmentThreadShell): ActiveThread | null {
@@ -48,6 +51,7 @@ export function useLiveThread(thread: EnvironmentThreadShell): ActiveThread | nu
 /** What an agent does and asks, for its thread's hover card. Mounted only while the card is open. */
 export function LiveThread(props: { readonly item: ActiveThread; readonly root: string | null }) {
   const threadRef = refOf(props.item.thread);
+  const isConnected = useEnvironmentConnected(threadRef.environmentId);
   const isLoaded = useAtomValue(
     environmentThreadDetails.quietThreadAtom(threadRef),
     (thread) => thread !== null && thread.projection !== null,
@@ -56,10 +60,10 @@ export function LiveThread(props: { readonly item: ActiveThread; readonly root: 
     <Loaded {...props} />
   ) : (
     <p className="shrink-0 text-muted-foreground text-sm">
-      {isDisconnected(props.item.thread) ? (
-        <T>Not connected, so this may be out of date</T>
-      ) : (
+      {isConnected ? (
         <T>Loading what it is doing</T>
+      ) : (
+        <T>Not connected, so this may be out of date</T>
       )}
     </p>
   );
@@ -80,8 +84,6 @@ function Loaded({ item, root }: { readonly item: ActiveThread; readonly root: st
   const requests = useAtomValue(environmentThreadDetails.pendingRequestsAtom(threadRef));
   const note = useAtomValue(runId === null ? NOT_LOADED : progressNoteAtom(threadRef, runId)) ?? "";
   const requestId = firstRequestId(requests);
-  // The request the card opened with. Any other came up under the pointer.
-  const [openedWith] = useState(requestId);
   const isAsking = requestId !== null || waiting?.kind === "other";
   const rows = projection?.visibleTurnItems ?? [];
   const activity = isAsking ? null : currentActivity(rows, runId);
@@ -95,15 +97,9 @@ function Loaded({ item, root }: { readonly item: ActiveThread; readonly root: st
   return (
     <>
       {isAsking ? (
-        <Asking
-          key={requestId ?? "chat"}
-          item={item}
-          requests={requests}
-          note={note}
-          isLate={requestId !== openedWith}
-        />
+        <Asking key={requestId ?? "chat"} item={item} requests={requests} note={note} />
       ) : note ? (
-        <Note>{note}</Note>
+        <Note className="shrink-0">{note}</Note>
       ) : null}
       {hasActivity || count > 0 || working.length > 0 || isOffline ? (
         // Gives way before the request does, whose buttons would move with it.
@@ -130,34 +126,50 @@ function Loaded({ item, root }: { readonly item: ActiveThread; readonly root: st
   );
 }
 
-const Note = ({ children }: { readonly children: string }) => (
-  <p dir="auto" className="wrap-anywhere line-clamp-4 shrink-0 text-pretty text-sm">
-    {children}
+const Note = (props: { readonly className: string; readonly children: string }) => (
+  <p dir="auto" className={cn("wrap-anywhere line-clamp-4 text-pretty text-sm", props.className)}>
+    {props.children}
   </p>
 );
 
 /**
  * One request, with the note as it was when the request came up. Whatever loads or changes later
  * goes below the buttons, in a card that keeps its height, so they stay where the pointer goes.
+ *
+ * The buttons work once the request has been there for a moment. However it came up, a click that
+ * was already on its way was not meant for it.
  */
 function Asking(props: {
   readonly item: ActiveThread;
   readonly requests: PendingThreadRequests | null;
   readonly note: string;
-  /** It took the place of what the card showed, so a click on its way was not meant for it. */
-  readonly isLate: boolean;
 }) {
   const [note] = useState(props.note);
-  const [isReady, setReady] = useState(!props.isLate);
+  const isConnected = useEnvironmentConnected(props.item.thread.environmentId);
+  // The buttons move and work again when the connection is back, so that starts another moment.
+  const [settledWhile, setSettledWhile] = useState<boolean | null>(null);
+  const isReady = settledWhile === isConnected;
+  const [isCramped, setCramped] = useState(false);
   const [layer, setLayer] = useState<HTMLElement | null>(null);
   const section = useRef<HTMLDivElement>(null);
   const focusedBefore = useRef<HTMLElement | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer lets a click meant for the request before this one pass
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a timer lets a click meant for what was there before pass
   useEffect(() => {
     if (isReady) return;
-    const timer = setTimeout(() => setReady(true), SETTLE_MS);
+    const timer = setTimeout(() => setSettledWhile(isConnected), SETTLE_MS);
     return () => clearTimeout(timer);
-  }, [isReady]);
+  }, [isReady, isConnected]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- follows how much of the request the window leaves in view
+  useEffect(() => {
+    const request = section.current?.querySelector("[data-agent-request]");
+    if (!request) return;
+    return observeResize(request, () => {
+      if (request.getClientRects().length === 0) return;
+      const needed = MIN_REQUEST_LINES * Number.parseFloat(getComputedStyle(request).lineHeight);
+      // Stays so while the card is open: with the buttons gone there would be room again.
+      if (request.clientHeight + 1 < Math.min(request.scrollHeight, needed)) setCramped(true);
+    });
+  }, []);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the card once the request is laid out
   useEffect(() => {
     const card = section.current?.closest<HTMLElement>("[data-thread-hover-card]");
@@ -170,6 +182,27 @@ function Asking(props: {
     });
     return () => cancelAnimationFrame(frame);
   }, []);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the menu gives the focus to its button when it closes, or drops it, instead of where the user was
+  useEffect(() => {
+    if (!layer) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const observer = new MutationObserver((changes) => {
+      if (!changes.some(({ removedNodes }) => removedNodes.length > 0)) return;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const focused = document.activeElement;
+        if (!(focused instanceof HTMLElement) || layer.contains(focused)) return;
+        if (focused !== document.body && !section.current?.contains(focused)) return;
+        focused.blur();
+        focusedBefore.current?.focus({ preventScroll: true });
+      }, 0);
+    });
+    observer.observe(layer, { childList: true });
+    return () => {
+      observer.disconnect();
+      clearTimeout(timer);
+    };
+  }, [layer]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the menu takes the focus, which would be lost when the request leaves the page
   useEffect(
     () => () => {
@@ -197,13 +230,19 @@ function Asking(props: {
     >
       <div
         inert={!isReady}
-        className={cn("flex min-h-0 flex-col gap-2", isReady ? null : "opacity-64")}
+        className={cn("flex min-h-0 flex-col gap-2", isReady ? null : "[&_button]:opacity-64")}
       >
-        {note ? <Note>{note}</Note> : null}
+        {note ? <Note className="min-h-0 shrink-[9999]">{note}</Note> : null}
         {/* The menu and hints of the buttons belong to this card, not in its place or behind it. */}
         <PortalContainerContext value={layer ?? undefined}>
           <SharedTooltipProvider>
-            <AgentAsk item={props.item} requests={props.requests} />
+            {isCramped ? (
+              <p className="shrink-0 font-medium text-sm">
+                <T>There is no room to show this request here. Open the chat to answer.</T>
+              </p>
+            ) : (
+              <AgentAsk item={props.item} requests={props.requests} />
+            )}
           </SharedTooltipProvider>
         </PortalContainerContext>
         <CannotAnswer item={props.item} />

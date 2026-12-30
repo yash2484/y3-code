@@ -86,7 +86,10 @@ const Ask = (props: {
     ref={props.ref}
     className="flex min-h-0 min-w-0 max-w-prose flex-col items-start gap-2 text-sm *:max-w-full @2xl:col-span-full"
   >
-    <div className="flex min-h-0 flex-col items-start gap-2 overflow-y-auto *:max-w-full">
+    <div
+      data-agent-request
+      className="flex min-h-0 flex-col items-start gap-2 overflow-y-auto *:max-w-full"
+    >
       {props.title ? <h3 className="wrap-anywhere font-medium">{props.title}</h3> : null}
       {props.children}
     </div>
@@ -245,7 +248,7 @@ function Question(props: {
       answers={
         <>
           {actions.length > 0 ? (
-            <ul className="flex min-h-0 w-full flex-col gap-1.5 overflow-y-auto">
+            <ul className="flex min-h-9 w-full shrink-[9999] flex-col gap-1.5 overflow-y-auto">
               {actions.map(({ id, label, detail }) => (
                 <li key={id}>
                   <button

@@ -15,6 +15,7 @@ import { useThreadSelectionStore } from "~/threadSelectionStore";
 import { approval, busy, finished, question, readOnlyAccess, tool } from "../../test/fakeAgents";
 import {
   dispatchedCommands,
+  dropConnection,
   ENVIRONMENT_ID,
   type FakeDriver,
   type FakeThread,
@@ -25,6 +26,7 @@ import {
   updateFakeThreads,
 } from "../../test/fakeEnvironment";
 import { openApp } from "../../test/openApp";
+import { fakeTimers } from "../../test/render";
 
 // The socket is the only fake layer, as in the other tests that open the whole app.
 // oxlint-disable-next-line t3code/no-mock-soup-in-tests -- openApp has no other way to take a fake connection.
@@ -230,34 +232,98 @@ it("approves the thread whose card is open, and stays open to show what comes ne
   await vi.waitFor(() => expect(cardElement()).toBeNull());
 });
 
-it("lets a click meant for a request pass when another one takes its place", async () => {
+/** Moves faked time on in small steps, which leaves the page room to draw between them. */
+const passTime = async (duration: number) => {
+  for (let passed = 0; passed < duration; passed += 20) await vi.advanceTimersByTimeAsync(20);
+};
+
+it.each([
+  { how: "takes the place of another", before: approval("swap", 3), between: [] },
+  {
+    how: "comes from a new run in a card that stayed open",
+    before: approval("swap", 3),
+    between: [threadWithHistory("swap", 1)],
+  },
+  { how: "comes up in an idle thread's card", before: threadWithHistory("swap", 1), between: [] },
+])("lets a click on its way pass when a request $how", async ({ before, between }) => {
   using _faces = setup();
-  const first = approval("swap", 3);
-  using _environment = installFakeEnvironment([first], { acceptCommands: true });
+  using _environment = installFakeEnvironment([before], { acceptCommands: true });
   await using _app = await openSidebar();
   await openCard("swap");
-  await expect.element(inCard.button("Approve")).toBeEnabled();
-  await inCard.button("Approve").hover();
-
-  // Looked at as the second request appears, since its buttons work a moment later.
-  const wasInert: boolean[] = [];
-  const observer = new MutationObserver(() => {
-    const shown = cardElement();
-    if (shown?.textContent?.includes("rm -rf build")) {
-      wasInert.push(shown.querySelector("button")!.closest("[inert]") !== null);
-    }
-  });
-  observer.observe(document.body, { childList: true, subtree: true });
-  using _observer = { [Symbol.dispose]: () => observer.disconnect() };
-  updateFakeThreads([asksInstead(first, "rm -rf build")]);
-  await expect.element(inCard.text("rm -rf build")).toBeVisible();
-  expect(wasInert[0]).toBe(true);
+  for (const thread of between) {
+    updateFakeThreads([thread]);
+    await expect.element(inCard.button("Approve")).not.toBeInTheDocument();
+  }
+  using _timers = fakeTimers();
+  updateFakeThreads([asksInstead(approval("swap", 3), "rm -rf build")]);
+  await passTime(300);
+  expect(cardElement()?.textContent).toContain("rm -rf build");
+  const { x, y, width, height } = inCard.button("Approve").element().getBoundingClientRect();
+  document
+    .elementFromPoint(x + width / 2, y + height / 2)
+    ?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+  await passTime(100);
   expect(answers()).toHaveLength(0);
 
+  await passTime(500);
   await inCard.button("Approve").click();
   await vi.waitFor(() =>
     expect(answers()).toMatchObject([{ requestId: "swap-second", decision: "accept" }]),
   );
+});
+
+it("offers no answer to a request the window leaves no room to read", async () => {
+  using _faces = setup();
+  const lines = Array.from({ length: 30 }, (_, index) => `echo step-${index}`).join("\n");
+  using _environment = installFakeEnvironment([asksInstead(approval("tight", 3), lines)]);
+  using _size = { [Symbol.dispose]: () => (document.documentElement.style.fontSize = "") };
+  await using _app = await openSidebar();
+  document.documentElement.style.fontSize = "32px";
+  await page.viewport(1000, 360);
+  await openCard("tight");
+  await expect.element(inCard.text(/no room to show this request/)).toBeVisible();
+  await expect.element(inCard.button("Approve")).not.toBeInTheDocument();
+});
+
+it("turns the answers off while the connection is lost, and says why", async () => {
+  using _faces = setup();
+  using _environment = installFakeEnvironment([approval("link", 3), threadWithHistory("docs", 1)], {
+    acceptCommands: true,
+  });
+  // Home loads the threads it lists, so this is another page. No other test may load this one,
+  // because the app keeps what it has loaded.
+  await using _app = await openSidebar({}, `/${ENVIRONMENT_ID}/docs`);
+  await vi.waitFor(() => rowOf("link"));
+  {
+    using _lost = dropConnection();
+    await openCard("link");
+    await expect.element(inCard.text(/^Not connected, so this may be out of date/)).toBeVisible();
+  }
+  await expect.element(inCard.button("Approve")).toBeEnabled();
+  {
+    using _lost = dropConnection();
+    await expect.element(inCard.button("Approve")).toBeDisabled();
+    await expect.element(inCard.text(/You can answer once the connection is back/)).toBeVisible();
+  }
+  await expect.element(inCard.button("Approve")).toBeEnabled();
+  await inCard.button("Approve").click();
+  await vi.waitFor(() => expect(answers()).toMatchObject([{ decision: "accept" }]));
+});
+
+it("gives the focus back when the menu of other decisions is dismissed", async () => {
+  using _faces = setup();
+  using _environment = installFakeEnvironment([approval("menu", 3)], { acceptCommands: true });
+  await using _app = await openSidebar();
+  const messageBox = page.getByRole("main").getByRole("textbox").first();
+  await messageBox.click();
+  await openCard("menu");
+  await inCard.button("More approval options").click();
+  await expect
+    .element(page.getByRole("menuitem", { name: "Cancel", includeHidden: true }).first())
+    .toBeVisible();
+  await userEvent.keyboard("{Escape}");
+  await expect.element(messageBox).toHaveFocus();
+  expect(cardElement()).not.toBeNull();
 });
 
 it("keeps the buttons in the window and in place while the card changes around them", async () => {
@@ -269,7 +335,11 @@ it("keeps the buttons in the window and in place while the card changes around t
   await page.viewport(1000, 300);
   await openCard("long");
   await expect.element(inCard.button("Decline")).toBeInViewport({ ratio: 1 });
-  expect(cardElement()!.textContent).toContain("step-59");
+  const request = cardElement()!.querySelector("[data-agent-request]")!;
+  expect(request.clientHeight).toBeGreaterThanOrEqual(
+    4 * Number.parseFloat(getComputedStyle(request).lineHeight) - 1,
+  );
+  expect(request.textContent).toContain("step-59");
   await inCard.button("Decline").hover();
   await vi.waitFor(() => expect(cardElement()!.style.height).not.toBe(""));
   const top = buttonTop("Decline");
