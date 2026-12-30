@@ -2,6 +2,25 @@
 
 What changed in each version of y3 Code, my personal build on top of T3 Code. T3 Code has its own version numbers, so an entry says when y3 Code moves to a new T3 Code release. All versions so far are based on T3 Code 0.1.18.
 
+## Version 1.5.3, 31 December 2026
+
+Two more avatar styles.
+
+- "Avatar style" also has Jerseys and Game balls.
+- Each thread's jersey has its own color and number. A symbol takes the number's place when the agent needs you, is done or failed.
+- Game balls have a face, which shows what the agent is doing.
+
+## Version 1.5.2, 31 December 2026
+
+Color in the sidebar tells you more about each thread.
+
+- A row turns amber when its agent waits for you, and red when it failed.
+- "Plan ready" appears in violet when an agent has written a plan and waits for your go. Before, the row said Done, and nothing once you had opened it.
+- A thread with its own worktree shows its uncommitted lines, green for added and red for removed.
+- A thread's branch turns amber when its folder is now on a different branch. Before, only the hover card said so.
+- The count of running subagents is blue, like the word Working.
+- Settings, Appearance has "Sidebar colors" with a switch for each of these.
+
 ## Version 1.5.1, 31 December 2026
 
 Two new looks for the avatars, both about basketball.
@@ -123,6 +142,7 @@ These are running totals, to compare one version with the next.
 
 | Version | T3 Code | Features | Tests added | T3 Code files edited |
 | ------- | ------- | -------: | ----------: | -------------------: |
+| 1.5.3   | 0.1.18  |        8 |         119 |                   28 |
 | 1.5.1   | 0.1.18  |        7 |         115 |                   28 |
 | 1.5     | 0.1.18  |        7 |         105 |                   27 |
 | 1.4     | 0.1.18  |        6 |          89 |                   25 |

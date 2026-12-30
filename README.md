@@ -51,17 +51,21 @@ A pattern of dots sits behind Home, and a fainter one sits behind the message bo
 
 ### 6. A face for every thread
 
-Each thread gets its own small pixel face, and keeps it, on Home and in the sidebar. It changes to show whether the agent is working, needs me, finished or stopped with an error. **Settings → Appearance → Avatar style** offers three looks: critters, basketball players or a hoop. **Thread avatars** shows them on every thread, only on those working or waiting, or not at all.
+Each thread gets its own small pixel face, and keeps it, on Home and in the sidebar. It changes to show whether the agent is working, needs me, finished or stopped with an error. **Settings → Appearance → Avatar style** offers five looks: critters, basketball players, a hoop, jerseys or game balls. **Thread avatars** shows them on every thread, only on those working or waiting, or not at all.
 
 ### 7. Answers from the sidebar
 
 When I point at a thread in the sidebar, its card shows what the agent is doing: its latest note, the command it runs, the files it changed and its subagents. If it waits for me, I can approve, decline or answer from the card. The buttons work only once enough of the request is on screen to read.
 
+### 8. Colors that mean something
+
+In the sidebar, amber means a thread waits for me, red that it failed and violet that a plan is ready for my go. A thread with its own worktree also shows its uncommitted lines, and a branch turns amber when its folder has moved to another one. Each color has a switch under **Settings → Appearance → Sidebar colors**.
+
 ## How it is built
 
 T3 Code's desktop app can load a [custom frontend](./docs/user/custom-frontends.md). y3 Code uses that: the official app and server stay installed and unchanged, and my build replaces only the interface. I can switch back at any time with **View → Restore Bundled Frontend**.
 
-My work lives on the `y3` branch, which starts from an official release tag. The current version is **y3 Code 1.5.1**, based on **T3 Code v0.1.18**. [CHANGELOG.md](./CHANGELOG.md) describes what changed in each version.
+My work lives on the `y3` branch, which starts from an official release tag. The current version is **y3 Code 1.5.3**, based on **T3 Code v0.1.18**. [CHANGELOG.md](./CHANGELOG.md) describes what changed in each version.
 
 When T3 Code publishes a new release, I merge its tag into `y3`, fix any conflicts, run the checks and build again. [FORK.md](./FORK.md) has the steps and lists the files I changed.
 
