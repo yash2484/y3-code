@@ -274,10 +274,14 @@ function terminalProcessLabel(count: number, resolve: MessageResolver): string {
 // The compact provider's account tab ring reaches past the icon's right edge, and the tab hangs
 // below it. A clipped line ending in it keeps room past its right edge without moving its items.
 const LINE_BADGE_ROOM_CLASS_NAME = "-mr-0.75 pr-0.75";
+// The tints take contrast away from the row's grey and amber text, so both get darker on them.
+const TEXT_ON_TINT_CLASS_NAME =
+  "[--contrast-secondary-label:color-mix(in_oklab,var(--secondary-label)_65%,var(--foreground))] [--row-amber:color-mix(in_oklab,var(--warning-foreground)_75%,var(--foreground))]";
 const ROW_TINT_CLASS_NAMES = {
-  amber: "bg-warning/12 hover:bg-warning/18",
-  red: "bg-destructive/12 hover:bg-destructive/18",
+  amber: `bg-warning/12 hover:bg-warning/18 ${TEXT_ON_TINT_CLASS_NAME}`,
+  red: `bg-destructive/12 hover:bg-destructive/18 ${TEXT_ON_TINT_CLASS_NAME}`,
 } as const;
+const AMBER_TEXT_CLASS_NAME = "text-(--row-amber,var(--warning-foreground))";
 const DIMMED_PROJECT_ICON_CLASS_NAME =
   "opacity-40 grayscale group-focus-within/sidebar-row:opacity-100 group-focus-within/sidebar-row:grayscale-0 group-hover/sidebar-row:opacity-100 group-hover/sidebar-row:grayscale-0";
 
@@ -1176,7 +1180,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       }
     : threadStatus && tint === "amber"
       ? // The label agrees with its row: a question is violet in T3 Code's own colors.
-        { ...threadStatus, className: "text-warning-foreground" }
+        { ...threadStatus, className: AMBER_TEXT_CLASS_NAME }
       : threadStatus;
   const shouldRecede =
     !showsPlan &&
@@ -1199,9 +1203,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   });
   const isWrongBranch = colors.shows("branch") && branchMismatch !== null;
   const uncommittedLines = useUncommittedLines(
-    colors.shows("lines") && leaseLiveStatus && checkoutThread.worktreePath && !isSettled
+    colors.shows("lines") && checkoutThread.worktreePath && !isSettled
       ? { environmentId: thread.environmentId, path: checkoutThread.worktreePath }
       : null,
+    leaseLiveStatus,
   );
   const hidesBranch = props.layout.hidden.some((token) => token.id === "branch");
   // What a color says about the branch shows even in a layout that hides the branch.
@@ -1767,16 +1772,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           </span>
         );
       case "branch":
-        if (!checkoutThread.branch) return null;
+        if (!checkoutThread.branch && !uncommittedLines) return null;
         return (
           <>
-            {hidesBranch && !isWrongBranch ? null : token.form === "compact" ? (
+            {!checkoutThread.branch || (hidesBranch && !isWrongBranch) ? null : token.form ===
+              "compact" ? (
               compactBranch
             ) : (
               <span
                 className={cn(
                   "flex items-center gap-1.5 text-xs",
-                  isWrongBranch ? "text-warning-foreground" : "text-secondary-label",
+                  isWrongBranch ? AMBER_TEXT_CLASS_NAME : "text-secondary-label",
                   sidebarRowItemFlexClassName(token, titleStretches),
                 )}
               >
@@ -1785,12 +1791,16 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               </span>
             )}
             {uncommittedLines ? (
-              <DiffStatLabel
-                additions={uncommittedLines.insertions}
-                deletions={uncommittedLines.deletions}
-                layout="inline"
-                className="shrink-0 text-xs"
-              />
+              // Without room for all of it, it wraps out of sight: a number cut short is a wrong one.
+              <span className="flex h-4 min-w-0 flex-wrap overflow-hidden">
+                <span className="h-4" />
+                <DiffStatLabel
+                  additions={uncommittedLines.insertions}
+                  deletions={uncommittedLines.deletions}
+                  layout="inline"
+                  className="shrink-0 text-xs"
+                />
+              </span>
             ) : null}
           </>
         );

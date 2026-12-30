@@ -5,10 +5,10 @@ import { storedSetting } from "../storedSetting";
 import { ROW_COLORS, type RowColor } from "./rowColors.logic";
 
 // What is off, so that a color added later starts out on.
-const hiddenColors = storedSetting<ReadonlyArray<RowColor>, ReadonlyArray<string>>(
+const hiddenColors = storedSetting<ReadonlyArray<string>, ReadonlyArray<string>>(
   "t3code:sidebar-colors-off:v1",
   [],
-  Schema.Array(Schema.Literals(ROW_COLORS)),
+  Schema.Array(Schema.String),
 );
 
 export function useRowColors() {

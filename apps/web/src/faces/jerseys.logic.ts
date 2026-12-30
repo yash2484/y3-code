@@ -37,7 +37,7 @@ export function drawJersey(
   look: { readonly color: string; readonly trim: string; readonly number: number },
   mood: FaceMood,
 ) {
-  const palette = { c: mix(look.color, "#000000", 0.72), t: look.trim, n: "#ffffff", q: "#ffd34d" };
+  const palette = { c: mix(look.color, "#000000", 0.72), t: look.trim, n: "#ffffff", q: "#fff3c4" };
   paint(cells, SHIRT, palette);
   // An idle shirt hangs without its hem, so it differs from a working one by more than its gray.
   if (mood !== "idle") paint(cells, ["ttttttttttt"], palette, 0, 10);

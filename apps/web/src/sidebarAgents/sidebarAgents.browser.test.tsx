@@ -12,7 +12,15 @@ import "~/index.css";
 import "~/components/ChatView";
 import { __setClientSettingsForTests, getClientSettings } from "~/hooks/useSettings";
 import { useThreadSelectionStore } from "~/threadSelectionStore";
-import { approval, busy, finished, question, readOnlyAccess, tool } from "../../test/fakeAgents";
+import {
+  approval,
+  busy,
+  finished,
+  question,
+  readOnlyAccess,
+  tool,
+  unread,
+} from "../../test/fakeAgents";
 import {
   dispatchedCommands,
   dropConnection,
@@ -552,6 +560,17 @@ function withColorsOff(...off: string[]): Disposable {
   localStorage.setItem(COLORS_OFF, JSON.stringify(off));
   return { [Symbol.dispose]: () => localStorage.removeItem(COLORS_OFF) };
 }
+function withStored(key: string, value: unknown): Disposable {
+  localStorage.setItem(key, JSON.stringify(value));
+  return { [Symbol.dispose]: () => localStorage.removeItem(key) };
+}
+function colorOfClass(className: string) {
+  const probe = document.body.appendChild(document.createElement("i"));
+  probe.className = className;
+  const color = colorOf(probe);
+  probe.remove();
+  return color;
+}
 const colorOf = (element: Element) => getComputedStyle(element).color;
 const backgroundOf = (name: string) => getComputedStyle(rowOf(name).element()).backgroundColor;
 const textIn = (name: string, text: string | RegExp) => rowOf(name).getByText(text).element();
@@ -612,7 +631,7 @@ it.each(LAYOUTS)(
       1,
     );
 
-    const amber = colorOf(textIn("login", "Approval"));
+    const amber = colorOfClass("text-warning-foreground");
     await vi.waitFor(() => expect(colorOf(textIn("moved", "feat/moved"))).toBe(amber));
     expect(rowOf("tree").element().textContent?.includes("feat/tree")).toBe(showsBranch);
     expect(rowOf("docs").element().textContent?.includes("main")).toBe(showsBranch);
@@ -670,4 +689,107 @@ it("turns a sidebar color off in the settings, and all of them back on", async (
   await expect.element(toggle).toBeChecked();
   await app.router.navigate({ to: "/" });
   await vi.waitFor(() => expect(backgroundOf("login")).not.toBe(backgroundOf("docs")));
+});
+
+const linesOf = (name: string) =>
+  rowOf(name).element().querySelector<HTMLElement>('[aria-label*="additions"]');
+
+it("keeps a row's uncommitted lines while it is out of view", async () => {
+  using _faces = setup();
+  using _colors = withColorsOff();
+  const names = Array.from({ length: 30 }, (_, index) => `tree${index}`);
+  using _checkouts = setFakeCheckouts(
+    Object.fromEntries(
+      names.map((name) => [`/work/${name}`, { branch: name, insertions: 12, deletions: 3 }]),
+    ),
+  );
+  using _environment = installFakeEnvironment(names.map(inWorktree));
+  // Nothing else is on the bottom line, so without the lines the card is shorter.
+  await using _app = await openSidebar({ sidebarRowLayout: { hidden: ["environment", "agents"] } });
+  await vi.waitFor(() => rowOf("tree0"));
+  const rows = [...document.querySelectorAll<HTMLElement>("[data-sidebar-row]")];
+  const [first, last] = [rows[0]!, rows.at(-1)!];
+  await vi.waitFor(() => expect(first.textContent).toContain("+12"));
+  const height = first.getBoundingClientRect().height;
+  last.scrollIntoView();
+  await vi.waitFor(() => expect(last.textContent).toContain("+12"));
+
+  first.scrollIntoView({ block: "end" });
+  expect(first.getBoundingClientRect().height).toBe(height);
+  expect(first.textContent).toContain("+12");
+});
+
+it.each([208, 320])("never cuts a line count short in a sidebar of %ipx", async (width) => {
+  using _faces = setup();
+  using _colors = withColorsOff();
+  using _width = withStored("chat_thread_sidebar_width", width);
+  using _checkouts = setFakeCheckouts({
+    "/work/tree": { branch: "feat/tree", insertions: 123_000, deletions: 99_000 },
+  });
+  using _environment = installFakeEnvironment([inWorktree("tree")]);
+  await using _app = await openSidebar({
+    sidebarRowLayout: {
+      top: ["projectIcon", "projectName", "branch:compact", "spacer", "time"],
+      middle: ["title"],
+      bottom: ["environment"],
+    },
+  });
+  await vi.waitFor(() => expect(linesOf("tree")).not.toBeNull());
+  const counts = linesOf("tree")!.getBoundingClientRect();
+  const room = linesOf("tree")!.parentElement!.getBoundingClientRect();
+  const isWhole = counts.top < room.bottom && counts.right <= room.right + 0.5;
+  const isOutOfSight = counts.top >= room.bottom;
+  expect(isWhole || isOutOfSight).toBe(true);
+  expect(isWhole).toBe(width === 320);
+});
+
+/** The color a stack of translucent ones makes, as sRGB from 0 to 1. */
+function blend(colors: readonly string[]) {
+  const context = document.createElement("canvas").getContext("2d")!;
+  for (const color of colors) {
+    context.fillStyle = color;
+    context.fillRect(0, 0, 1, 1);
+  }
+  return [...context.getImageData(0, 0, 1, 1).data].slice(0, 3).map((value) => value / 255);
+}
+function contrastOf(element: Element) {
+  const behind = ["white"];
+  const parents: Element[] = [];
+  for (let at: Element | null = element; at; at = at.parentElement) parents.unshift(at);
+  for (const parent of parents) behind.push(getComputedStyle(parent).backgroundColor);
+  const luminance = (rgb: readonly number[]) =>
+    rgb
+      .map((value) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4))
+      .reduce((sum, value, index) => sum + value * [0.2126, 0.7152, 0.0722][index]!, 0);
+  const [text, back] = [blend([...behind, colorOf(element)]), blend(behind)].map(luminance);
+  return (Math.max(text!, back!) + 0.05) / (Math.min(text!, back!) + 0.05);
+}
+
+it("keeps a tinted row's grey and amber text readable", async () => {
+  using _faces = setup();
+  using _colors = withColorsOff();
+  using _checkouts = setFakeCheckouts({
+    "/workspace/render": { branch: "main", insertions: 0, deletions: 0 },
+  });
+  const broken = threadWithHistory("broken", 1);
+  using _environment = installFakeEnvironment([
+    withShell(approval("login", 3), { branch: "feat/moved" }),
+    withShell(
+      { ...unread("broken"), runs: broken.runs.map((run) => ({ ...run, status: "failed" })) },
+      { branch: "feat/moved", status: "failed" },
+    ),
+  ]);
+  await using _app = await openSidebar();
+  await vi.waitFor(() => rowOf("login"));
+  await expect.element(rowOf("login").getByText("feat/moved")).toBeVisible();
+  await expect.element(rowOf("broken").getByText("feat/moved")).toBeVisible();
+  for (const [name, text] of [
+    ["login", "Approval"],
+    ["login", "feat/moved"],
+    ["login", "Render scenarios"],
+    ["broken", "feat/moved"],
+    ["broken", "Render scenarios"],
+  ] as const) {
+    expect.soft(contrastOf(textIn(name, text)), `${text} on ${name}`).toBeGreaterThan(4.5);
+  }
 });

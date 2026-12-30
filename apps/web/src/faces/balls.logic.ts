@@ -21,7 +21,7 @@ export const PANEL_COLORS = ["same", "#c3cad6", "#e5b93c", "#5c5c6b"] as const;
 const EXPRESSIONS: Record<FaceMood, ReadonlyArray<string>> = {
   working: [".......", "#.....#", "#.....#"],
   asks: ["www.www", "w#w.w#w", "www.www", ".......", "...#..."],
-  done: [".#...#.", "#.#.#.#", ".......", ".#...#.", "..###.."],
+  done: [".#...#.", "#.#.#.#", ".......", ".#####.", "..###.."],
   failed: ["#.#.#.#", ".#...#.", "#.#.#.#", ".......", "..###.."],
   idle: [".......", "##...##"],
 };
