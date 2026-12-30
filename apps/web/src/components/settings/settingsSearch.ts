@@ -416,7 +416,7 @@ const SETTINGS_SEARCH_ITEMS = [
     title: msg("Avatar style"),
     to: "/settings/appearance",
     searchTerms: [
-      msg("pixel face skin look critters ballers basketball hoop jerseys balls thread"),
+      msg("pixel face skin look critters ballers basketball hoop hoops jerseys balls thread"),
     ],
   },
   {
