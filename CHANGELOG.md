@@ -8,10 +8,10 @@ Two new looks for the avatars, both about basketball.
 
 - Settings, Appearance has "Avatar style": Critters, Ballers or Hoop. Critters are the faces from before, and still the default.
 - Ballers are players' heads with their own hair, skin and headband. Their expression shows what the agent is doing.
-- Hoop is a backboard and a ball. The ball is on its way while the agent works, above the rim when it needs you, in the net when it is done and off the rim when it failed.
+- Hoop is a backboard and a ball. The ball is on its way while the agent works, above the rim when it needs you, in the net when it is done, and off the rim under a red cross when it failed.
 - Each thread keeps its own avatar in every style.
 - "Thread faces" is now called "Thread avatars".
-- A long error on a sidebar card scrolls, so it no longer pushes the request out of view.
+- A long error scrolls, so it no longer pushes a request or a question's choices out of view.
 
 ## Version 1.5, 31 December 2026
 

@@ -41,7 +41,8 @@ const SAMPLES = [
 
 function StyleSample(props: { readonly value: AvatarStyle }) {
   return (
-    <span className="flex gap-1">
+    // In a narrow box whole samples drop out, and the name stays.
+    <span className="flex h-[22px] min-w-0 shrink-[9999] flex-wrap gap-1 overflow-hidden">
       {SAMPLES.map((sample) => (
         <Avatar key={sample.seed} {...sample} avatarStyle={props.value} className="size-[22px]" />
       ))}
@@ -65,7 +66,7 @@ function ChoiceRow<T extends string>(props: {
   const searchableSetting = useSearchableSetting();
   const { Sample } = props;
   const choice = (value: T) => (
-    <span className="flex items-center gap-2">
+    <span className="flex min-w-0 items-center gap-2">
       {Sample ? <Sample value={value} /> : null}
       {m(props.labels[value])}
     </span>

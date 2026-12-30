@@ -81,6 +81,10 @@ describe("searchSettings", () => {
     }
   });
 
+  it("finds the thread avatars under the name they had before", () => {
+    expect(searchSettings("thread faces").map((item) => item.id)).toContain("thread-faces");
+  });
+
   it("finds settings by the section heading they sit under", () => {
     const ids = (query: string) => searchSettings(query).map((item) => item.id);
     expect(ids("creation")).toEqual(

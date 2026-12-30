@@ -409,7 +409,7 @@ const SETTINGS_SEARCH_ITEMS = [
     id: "thread-faces",
     title: msg("Thread avatars"),
     to: "/settings/appearance",
-    searchTerms: [msg("pixel face avatar icon eyes every thread working waiting none")],
+    searchTerms: [msg("pixel face faces avatar icon eyes every thread working waiting none")],
   },
   {
     id: "avatar-style",

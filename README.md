@@ -51,7 +51,7 @@ A pattern of dots sits behind Home, and a fainter one sits behind the message bo
 
 ### 6. A face for every thread
 
-Each thread gets its own small pixel face, and keeps it, on Home and in the sidebar. The eyes show whether the agent is working, needs me, finished or stopped with an error. **Settings → Appearance → Avatar style** changes what they look like: critters, basketball players or a hoop. **Thread avatars** shows them on every thread, only on those working or waiting, or not at all.
+Each thread gets its own small pixel face, and keeps it, on Home and in the sidebar. It changes to show whether the agent is working, needs me, finished or stopped with an error. **Settings → Appearance → Avatar style** offers three looks: critters, basketball players or a hoop. **Thread avatars** shows them on every thread, only on those working or waiting, or not at all.
 
 ### 7. Answers from the sidebar
 

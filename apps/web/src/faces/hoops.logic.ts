@@ -8,7 +8,15 @@ export const BOARDS: ReadonlyArray<ReadonlyArray<string>> = [
   ["ccccccccccc", "cllllcccccc", "cllllcccccc", "cllllcccccc", "cllllcccccc", "ccccccccccc"],
   ["ccccccccccc", "cccclllcccc", "cclllllllcc", "cclllllllcc", "cccclllcccc", "ccccccccccc"],
   ["ccccccccccc", "clllllllllc", "ccccccccccc", "clllllllllc", "clllllllllc", "ccccccccccc"],
+  ["ccccccccccc", "clllccclllc", "clllccclllc", "clllccclllc", "clllccclllc", "ccccccccccc"],
+  ["ccccccccccc", "clllllllccc", "clllllccccc", "clllccccccc", "clccccccccc", "ccccccccccc"],
+  ["ccccccccccc", "cllllcllllc", "clccccccclc", "clccccccclc", "cllllcllllc", "ccccccccccc"],
+  ["ccccccccccc", "clclclclclc", "cclclclclcc", "clclclclclc", "cclclclclcc", "ccccccccccc"],
 ];
+
+/** Replaces the thread's board, because a ball off the rim looks much like one on its way. */
+// prettier-ignore
+const FAILED_BOARD = ["ccccccccccc", "clllxlxlllc", "cllllxllllc", "clllxlxlllc", "clllllllllc", "ccccccccccc"];
 
 const BALL = [".bbb.", "bbdbb", "ddddd", "bbdbb", ".bbb."];
 const NET = ["n.n.n.n", ".n.n.n.", ".n.n.n.", "..n.n.."];
@@ -35,10 +43,11 @@ export function drawHoop(
     n: "#aab0bb",
     b: "#f08a3c",
     d: "#8a4215",
+    x: "#d11a2a",
   };
   const ball = BALL_AT[mood];
   const rim = () => paint(cells, ["rrrrrrrrr"], palette, 1, 6);
-  paint(cells, board, palette);
+  paint(cells, mood === "failed" ? FAILED_BOARD : board, palette);
   paint(cells, mood === "done" ? FULL_NET : NET, palette, 2, 7);
   if (mood !== "done") rim();
   if (ball) paint(cells, BALL, palette, ...ball);

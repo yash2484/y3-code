@@ -362,6 +362,19 @@ it("keeps a request it had room for when its own messages take some of that room
   expect(await loseConnectionBriefly()).toBe(true);
 });
 
+it("keeps every choice of a question in view beside a long error", async () => {
+  using _faces = setup();
+  using _environment = installFakeEnvironment([question("pick", ["Red", "Green", "Blue", "Gold"])]);
+  await using _app = await openSidebar();
+  await openCard("pick");
+  await inCard.button(/^Red/).click();
+  await vi.waitFor(() => expect(answers()).toHaveLength(1));
+  await rejectPendingCommand("The agent has already stopped. ".repeat(60));
+  await expect.element(inCard.text(/^The agent has already stopped/)).toBeVisible();
+  const choices = inCard.button(/^Gold/).element().closest("ul")!;
+  expect(choices.scrollHeight).toBeLessThanOrEqual(choices.clientHeight);
+});
+
 it("turns the answers off while the connection is lost, and says why", async () => {
   using _faces = setup();
   using _environment = installFakeEnvironment([approval("link", 3), threadWithHistory("docs", 1)], {

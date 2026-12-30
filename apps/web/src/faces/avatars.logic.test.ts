@@ -77,6 +77,12 @@ describe("variety", () => {
   });
 });
 
+it("marks a failed hoop with a color of its own, not only by where the ball is", () => {
+  const colorsOf = (mood: FaceMood) => avatarLayers("hoops", "a", mood).map((layer) => layer.fill);
+  const working = colorsOf("working");
+  expect(colorsOf("failed").every((color) => working.includes(color))).toBe(false);
+});
+
 it("keeps an idle avatar's darkest color visible on a black sidebar", () => {
   expect(idleGray("#000000")).toBe("#1c1c1c");
 });
