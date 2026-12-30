@@ -58,7 +58,7 @@ export function RowColorSettings() {
         )
       }
     >
-      <ul className="mt-3 grid gap-3">
+      <ul className="mt-3 mb-2 grid gap-3">
         {ROW_COLORS.map((color) => {
           const { description, label: name, swatch } = COLORS[color];
           return (
