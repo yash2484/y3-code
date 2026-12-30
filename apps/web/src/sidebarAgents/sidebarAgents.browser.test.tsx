@@ -317,11 +317,13 @@ async function connectionIsBack() {
 }
 
 /**
- * Loses the connection, and checks that the buttons wait again once it is back. The first drop in
- * this file is shorter than their wait.
+ * Loses the connection, and checks that the buttons wait again once it is back. Returns
+ * whether that took less than their wait.
  */
 async function loseConnectionBriefly() {
   using _timers = fakeTimers();
+  let isShort = true;
+  setTimeout(() => (isShort = false), 500);
   const approve = inCard.button("Approve");
   const isWaiting = () => approve.element().closest("[inert]") !== null;
   {
@@ -331,9 +333,11 @@ async function loseConnectionBriefly() {
     await expect.element(inCard.text(/You can answer once the connection is back/)).toBeVisible();
   }
   await connectionIsBack();
+  const wasShort = isShort;
   expect(isWaiting()).toBe(true);
   await passTime(600);
   expect(isWaiting()).toBe(false);
+  return wasShort;
 }
 
 it("keeps a request it had room for when its own messages take some of that room", async () => {
@@ -347,10 +351,15 @@ it("keeps a request it had room for when its own messages take some of that room
   await openCard("snug");
   await inCard.button("Approve").click();
   await vi.waitFor(() => expect(answers()).toHaveLength(1));
-  await rejectPendingCommand("The agent has already stopped.");
-  await expect.element(inCard.text("The agent has already stopped.")).toBeVisible();
+  await rejectPendingCommand("The agent has already stopped. ".repeat(20));
+  const refusal = inCard.text(/^The agent has already stopped/);
+  await expect.element(refusal).toBeVisible();
+  // A long message scrolls, so that the request keeps its room.
+  const lineHeight = Number.parseFloat(getComputedStyle(refusal.element()).lineHeight);
+  expect(refusal.element().clientHeight).toBeLessThan(2 * lineHeight);
   await expect.element(inCard.button("Approve")).toBeEnabled();
-  await loseConnectionBriefly();
+  // Only the first drop in this file is short: the app waits longer to reconnect after each one.
+  expect(await loseConnectionBriefly()).toBe(true);
 });
 
 it("turns the answers off while the connection is lost, and says why", async () => {

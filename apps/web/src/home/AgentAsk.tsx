@@ -289,7 +289,7 @@ const Failure = ({ text }: { readonly text: string | null }) =>
     <p
       role="alert"
       data-agent-notice
-      className="wrap-anywhere min-h-lh overflow-y-auto text-destructive-foreground"
+      className="wrap-anywhere min-h-lh shrink-[9999] overflow-y-auto text-destructive-foreground"
     >
       {text}
     </p>
