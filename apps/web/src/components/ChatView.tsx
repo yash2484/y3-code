@@ -646,6 +646,7 @@ export default function ChatView(props: ChatViewProps) {
     embedded: parentPanel,
   } = props;
   const embedded = parentPanel !== undefined;
+  const isSplitPane = parentPanel?.openSurface !== undefined;
   const view = useOwnerWindow();
   // A thread pop-out draws the whole workspace in its own window. It is pinned to its thread:
   // only the main window's chat follows the app's route and takes app-wide actions.
@@ -2210,7 +2211,7 @@ export default function ChatView(props: ChatViewProps) {
     useOneLineBox().isOn &&
     isServerThread &&
     !isDraftHeroState &&
-    !embedded &&
+    (!embedded || isSplitPane) &&
     !isMobileViewport &&
     !showProviderSubagentBar;
   const [boxSettingsHost, setBoxSettingsHost] = useState<HTMLElement | null>(null);

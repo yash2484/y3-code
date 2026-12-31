@@ -1,6 +1,8 @@
 import type { ContextMenuItem, ContextMenuSource } from "@t3tools/contracts/ipc";
 import { type M, mSource, msg } from "gt-react";
 
+import { menuIconPath } from "./icons/menuIconPath";
+import { MENU_ICONS } from "./icons/menuIcons.generated";
 import { trackSafePolygon, type SafePolygonSide } from "./lib/safePolygon";
 import { focusedThreadPopout } from "./threadPopoutStore";
 
@@ -59,10 +61,6 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
     { tag: "line", attrs: { x1: "4", x2: "20", y1: "15", y2: "15" } },
     { tag: "line", attrs: { x1: "10", x2: "8", y1: "3", y2: "21" } },
     { tag: "line", attrs: { x1: "16", x2: "14", y1: "3", y2: "21" } },
-  ],
-  "columns-2": [
-    { tag: "rect", attrs: { width: "18", height: "18", x: "3", y: "3", rx: "2" } },
-    { tag: "path", attrs: { d: "M12 3v18" } },
   ],
   "list-tree": [
     { tag: "path", attrs: { d: "M21 12h-8" } },
@@ -183,35 +181,11 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
     { tag: "circle", attrs: { cx: "17", cy: "15", r: "3" } },
     { tag: "path", attrs: { d: "m21 19-1.9-1.9" } },
   ],
-  link: [
-    { tag: "path", attrs: { d: "M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71" } },
-    { tag: "path", attrs: { d: "M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" } },
-  ],
-  code: [
-    { tag: "path", attrs: { d: "m16 18 6-6-6-6" } },
-    { tag: "path", attrs: { d: "m8 6-6 6 6 6" } },
-  ],
-  ellipsis: [
-    { tag: "circle", attrs: { cx: "12", cy: "12", r: "1" } },
-    { tag: "circle", attrs: { cx: "19", cy: "12", r: "1" } },
-    { tag: "circle", attrs: { cx: "5", cy: "12", r: "1" } },
-  ],
   "git-pull-request": [
     { tag: "circle", attrs: { cx: "18", cy: "18", r: "3" } },
     { tag: "circle", attrs: { cx: "6", cy: "6", r: "3" } },
     { tag: "path", attrs: { d: "M13 6h3a2 2 0 0 1 2 2v7" } },
     { tag: "path", attrs: { d: "M6 9v12" } },
-  ],
-  square: [{ tag: "rect", attrs: { width: "18", height: "18", x: "3", y: "3", rx: "2" } }],
-  "square-arrow-down-left": [
-    { tag: "rect", attrs: { width: "18", height: "18", x: "3", y: "3", rx: "2" } },
-    { tag: "path", attrs: { d: "m16 8-8 8" } },
-    { tag: "path", attrs: { d: "M16 16H8V8" } },
-  ],
-  "square-arrow-out-up-right": [
-    { tag: "path", attrs: { d: "M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6" } },
-    { tag: "path", attrs: { d: "m21 3-9 9" } },
-    { tag: "path", attrs: { d: "M15 3h6v6" } },
   ],
   trash: [
     { tag: "path", attrs: { d: "M3 6h18" } },
@@ -223,7 +197,9 @@ const ICON_PATHS: Record<string, ReadonlyArray<{ tag: string; attrs: Record<stri
 };
 
 function createIconElement(name: string, tone: "neutral" | "destructive"): SVGSVGElement | null {
-  const paths = ICON_PATHS[name];
+  const drawing = MENU_ICONS[name];
+  const paths =
+    drawing === undefined ? ICON_PATHS[name] : [{ tag: "path", attrs: menuIconPath(drawing) }];
   if (!paths || typeof document.createElementNS !== "function") {
     return null;
   }

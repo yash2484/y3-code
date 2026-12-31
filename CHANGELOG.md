@@ -2,6 +2,20 @@
 
 What changed in each version of y3 Code, my personal build on top of T3 Code. T3 Code has its own version numbers, so an entry says when y3 Code moves to a new T3 Code release. All versions so far are based on T3 Code 0.1.18.
 
+## Version 1.7, 31 December 2026
+
+A smaller message box, a quicker `/` menu, the pictures agents look at, and new icons.
+
+- The `/` menu lists the skills and commands you use most first. It counts from this version on, so the order improves as you pick things.
+- Skills and commands have their own groups in that menu, with four of each. "All skills" and "All commands" open the rest. Before, it was one long list.
+- When an agent looks at a picture, a small copy is on the line of that action. It stays there when the finished turn folds. Click it to enlarge it, and use the arrow keys for the next one.
+- A finished turn with more than 150 actions shows its pictures only once you open it, because T3 Code does not load the actions before that.
+- The message box starts as one line and grows as you type. The model, effort, permissions and branch are in a row below it.
+- Home, new threads and side chats keep the tall box, and so does a question or an approval. Settings, Appearance has "One-line message box" to bring the tall one back everywhere.
+- The icons are from [Phosphor](https://phosphoricons.com) in bold. About 25 keep their old drawing, because Phosphor has none that says the same, such as a closed or a draft pull request.
+- Fixed in split view: a thread no longer leaves the split when you send a message from its pane, and undoing several archives brings every pane back.
+- Ctrl+Enter starts a thread in the background and gives you an empty new one. In a split, that empty one now takes the active pane.
+
 ## Version 1.6, 31 December 2026
 
 Two to four threads side by side. The split view comes from [t3code-quadrant](https://github.com/ozenalp22/t3code-quadrant) by ozenalp22, and is fitted here to y3 Code's Home, faces and menus.

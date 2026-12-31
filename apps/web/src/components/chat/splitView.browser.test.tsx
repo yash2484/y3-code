@@ -25,6 +25,7 @@ import { exitSplit, readPaneAfterDraft, setSplitLines, splitWith } from "~/threa
 import { approval, busy } from "../../../test/fakeAgents";
 import {
   answerRpc,
+  CODEX_PROVIDER,
   dispatchedCommands,
   ENVIRONMENT_ID,
   type FakeDriver,
@@ -607,4 +608,18 @@ it("puts the caret where the message box of another pane was clicked", async () 
   await vi.waitFor(() => expect(messageBoxIn("two")!.contains(document.activeElement)).toBe(true));
   await userEvent.keyboard("B");
   await vi.waitFor(() => expect(messageBoxIn("two")!.textContent).toBe("Bhello world"));
+});
+
+it("gives every pane a one-line message box with its own settings below", async () => {
+  await using _app = await openAt("one", quiet("one", "two"), { providers: [CODEX_PROVIDER] });
+  await act(() => splitWith(refOf("one"), refOf("two")));
+  for (const name of ["one", "two"]) {
+    const row = () => paneOf(name).querySelector('[data-slot="composer-context-strip"]');
+    await vi.waitFor(() => expect(row()?.textContent).toContain("GPT-5.4"));
+    const box = paneOf(name).querySelector('[data-chat-composer-main-surface="true"]')!;
+    await vi.waitFor(() => expect(box.getBoundingClientRect().height).toBeLessThan(56));
+  }
+  // The picker of a pane that is not active opens on the first click.
+  await userEvent.click(inPane("two").getByRole("button", { name: /^Permissions/ }));
+  await expect.element(page.getByRole("menu").or(page.getByRole("listbox")).first()).toBeVisible();
 });
