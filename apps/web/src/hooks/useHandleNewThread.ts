@@ -151,7 +151,10 @@ export function createNewThreadHandler(router: AnyRouter) {
     };
     const currentRouteTarget = getCurrentRouteTarget();
     const isEmptyDraftOpen =
-      currentRouteTarget?.kind === "draft" && !hasContent(currentRouteTarget.draftId);
+      currentRouteTarget?.kind === "draft" &&
+      // Sending empties the message box before the thread has a page of its own.
+      getDraftSession(currentRouteTarget.draftId)?.promotedTo == null &&
+      !hasContent(currentRouteTarget.draftId);
     const carrySourceShell =
       currentRouteTarget?.kind === "server" ? readThreadShell(currentRouteTarget.threadRef) : null;
     const carrySourceDraft =

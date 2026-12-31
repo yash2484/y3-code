@@ -2,6 +2,7 @@ import {
   parseScopedThreadKey,
   scopedThreadKey,
   scopeProjectRef,
+  scopeThreadRef,
 } from "@t3tools/client-runtime/environment";
 import { useAtomValue } from "@effect/atom-react";
 import { threadKey } from "@t3tools/client-runtime/state/entities";
@@ -36,7 +37,12 @@ import {
 import { observeResize } from "../../lib/observeResize";
 import { cn } from "../../lib/utils";
 import { appAtomRegistry } from "../../rpc/atomRegistry";
-import { useHiddenThreadKeys, useProject, useQuietThreadShell } from "../../state/entities";
+import {
+  readThreadShell,
+  useHiddenThreadKeys,
+  useProject,
+  useQuietThreadShell,
+} from "../../state/entities";
 import { environmentUnreachableAtom } from "../../state/presentation";
 import { useEnvironmentShellStatus } from "../../state/shell";
 import { type DraftId, useComposerDraftStore } from "../../composerDraftStore";
@@ -191,6 +197,19 @@ export function SplitThreadPanes({
     const shown = mainKey === null ? null : parseScopedThreadKey(mainKey);
     return shown ? showSplitOf(shown) : undefined;
   }, [mainKey]);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- subscribes to the draft store, which drops a project's empty draft when another one takes its place
+  useEffect(
+    () =>
+      useComposerDraftStore.subscribe((state, previous) => {
+        if (state.draftThreadsByThreadKey === previous.draftThreadsByThreadKey) return;
+        for (const [id, draft] of Object.entries(previous.draftThreadsByThreadKey)) {
+          if (state.draftThreadsByThreadKey[id] !== undefined || draft.promotedTo != null) continue;
+          const ref = scopeThreadRef(draft.environmentId, draft.threadId);
+          if (scopedThreadKey(ref) !== mainKey && readThreadShell(ref) === null) closeSplit(ref);
+        }
+      }),
+    [mainKey],
+  );
   const shownDraft = useRef<{ id: DraftId; key: string } | null>(null);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- carries the pane over in the split store when the draft shown here moves machine or becomes a thread; the draft store changes its ref on its own
   useLayoutEffect(() => {

@@ -383,28 +383,65 @@ export function closeSplit(ref: ScopedThreadRef) {
   setCells(removeFromSplit(readSplit().cells, ref));
 }
 
+/** Undos that found the split changed. One that came first may have to wait for a later one. */
+const waitingRestores = new Set<() => boolean>();
+
 /**
  * For a thread that is about to be archived, deleted or discarded: closes its pane once that is
  * done, and names the pane to show instead. Null when it has no pane.
  */
 export function planSplitLeave(ref: ScopedThreadRef) {
   if (!isInSplit(ref)) return null;
-  const before = appAtomRegistry.get(splitCellsAtom);
-  let after = before;
+  let before = appAtomRegistry.get(splitCellsAtom);
+  let after: SplitCells | null = null;
+  const next = splitMembers(before).find(
+    (pane) => !isSameThread(pane, ref) && splitCandidate(pane, true),
+  );
+  const restore = () => {
+    if (after === null || appAtomRegistry.get(splitCellsAtom) !== after) return false;
+    setCells(before);
+    return true;
+  };
   return {
-    next: splitMembers(before).find(
-      (pane) => !isSameThread(pane, ref) && splitCandidate(pane, true),
-    ),
+    next,
     leave() {
-      closeSplit(ref);
-      after = appAtomRegistry.get(splitCellsAtom);
+      waitingRestores.clear();
+      const current = appAtomRegistry.get(splitCellsAtom);
+      if (isInSplit(ref)) {
+        before = current;
+        closeSplit(ref);
+        after = appAtomRegistry.get(splitCellsAtom);
+        return;
+      }
+      // The page of a thread that is gone can have closed the pane first.
+      const expected = removeFromSplit(before, ref);
+      const isOnlyChange =
+        expected.length === current.length &&
+        expected.every((cell, index) => isSameThread(cell, current[index]!));
+      after = isOnlyChange ? current : null;
     },
     /** Undo: gives the pane back, unless the split has changed since. */
     restore() {
-      if (appAtomRegistry.get(splitCellsAtom) === after) setCells(before);
+      if (!restore()) return void waitingRestores.add(restore);
+      for (const waiting of [...waitingRestores].reverse()) {
+        if (waiting()) waitingRestores.delete(waiting);
+      }
     },
   };
 }
+
+let paneAfterDraft: {
+  readonly draftId: string;
+  readonly next: ScopedThreadRef | undefined;
+} | null = null;
+
+/** Names the pane that the page of a discarded draft goes on with. */
+export function setPaneAfterDraft(draftId: string, next: ScopedThreadRef | undefined) {
+  paneAfterDraft = { draftId, next };
+}
+
+export const readPaneAfterDraft = (draftId: string) =>
+  paneAfterDraft?.draftId === draftId ? paneAfterDraft.next : undefined;
 
 export function exitSplit() {
   setCells([]);

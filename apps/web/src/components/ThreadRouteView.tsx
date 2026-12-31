@@ -24,7 +24,7 @@ import { isElectron } from "../env";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
 import { openSplitThread } from "../splitThreadRoute";
 import { useThreadPopout } from "../threadPopoutStore";
-import { planSplitLeave } from "../threadSplitStore";
+import { planSplitLeave, readPaneAfterDraft } from "../threadSplitStore";
 import { useAnyEnvironmentHiding, useQuietThreadShell } from "../state/entities";
 import { environmentUnreachableAtom } from "../state/presentation";
 import { appAtomRegistry } from "../rpc/atomRegistry";
@@ -252,7 +252,8 @@ export function ThreadRouteView({
         />
       );
     } else {
-      redirect = <Navigate to="/" replace />;
+      const nextPane = readPaneAfterDraft(target.draftId);
+      redirect = nextPane ? <OpenPane threadRef={nextPane} /> : <Navigate to="/" replace />;
     }
   } else if (renderState === "unreachable" || (offShellBlocked && environmentUnreachable)) {
     view = <UnreachableEnvironmentState />;
@@ -292,6 +293,16 @@ export function ThreadRouteView({
       {background ? null : redirect}
     </SidebarInset>
   );
+}
+
+/** Like `Navigate`, for a pane, which can be a draft. */
+function OpenPane({ threadRef }: { threadRef: ScopedThreadRef }) {
+  const navigate = useNavigate();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- navigates the router once the draft on this page is gone
+  useEffect(() => {
+    void openSplitThread(navigate, threadRef, { replace: true });
+  }, [navigate, threadRef]);
+  return null;
 }
 
 function ThreadLoadFailedState({ error }: { error: ThreadSyncError }) {

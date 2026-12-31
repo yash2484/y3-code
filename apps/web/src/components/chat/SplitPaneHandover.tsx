@@ -1,5 +1,8 @@
+import { parseScopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { Editor } from "@tiptap/react";
 import { Component, type RefObject } from "react";
+
+import { isInSplit } from "../../threadSplitStore";
 
 const SCROLLER = ".messages-timeline-scroll";
 const PICTURE = "data-split-picture";
@@ -96,6 +99,7 @@ export class SplitPaneHandover extends Component<{
     const left = previous.activeKey;
     const { activeKey, gridRef, pressRef } = this.props;
     if (left === null || activeKey === null || left === activeKey) return null;
+    const leftRef = parseScopedThreadKey(left);
     const focused = paneIn(gridRef.current, activeKey)?.contains(document.activeElement) ?? false;
     const typingIn =
       focused && document.activeElement?.matches(COMPOSER) ? document.activeElement : null;
@@ -107,7 +111,8 @@ export class SplitPaneHandover extends Component<{
       activeKey,
       wasTyping: typingIn !== null,
       caret,
-      taken: takePicture(paneIn(gridRef.current, left)),
+      // Only a pane of the split stays on screen.
+      taken: leftRef && isInSplit(leftRef) ? takePicture(paneIn(gridRef.current, left)) : null,
     };
   }
 

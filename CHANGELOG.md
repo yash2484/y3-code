@@ -12,8 +12,8 @@ Two to four threads side by side. The split view comes from [t3code-quadrant](ht
 - Drag a pane by its top bar to move it, and drag the line between panes to resize them. The layout is still there after a restart.
 - Ctrl+Alt with an arrow key goes to another pane, and with Shift it swaps two. Ctrl+Alt+Z fills the window with one, and Ctrl+\ closes it.
 - The sidebar lists the panes under "Split view", which brings you back from Home or any other page. Click a thread that is not in the split and it takes over the active pane.
-- A new thread started in a split gets a pane of its own, or the active one when there is no room for another.
-- Archive or delete a thread and its pane closes. Undo brings an archived one back to its place.
+- A new thread started in a split gets a pane of its own. It takes the active one when there is no room, or when that is still an empty new thread.
+- Archive or delete a thread here and its pane closes. Undo brings an archived one back to its place. A thread removed on another device can leave a pane that says "Thread unavailable", which you close yourself.
 - A thread group's menu also has "Open in split view", for its first four threads. Groups are T3 Code's own, under Settings, Labs.
 - Home always has the whole window.
 
@@ -157,7 +157,7 @@ These are running totals, to compare one version with the next.
 
 | Version | T3 Code | Features | Tests added | T3 Code files edited |
 | ------- | ------- | -------: | ----------: | -------------------: |
-| 1.6     | 0.1.18  |        9 |         146 |                   40 |
+| 1.6     | 0.1.18  |        9 |         164 |                   45 |
 | 1.5.3   | 0.1.18  |        8 |         125 |                   28 |
 | 1.5.1   | 0.1.18  |        7 |         115 |                   28 |
 | 1.5     | 0.1.18  |        7 |         105 |                   27 |

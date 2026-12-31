@@ -263,7 +263,7 @@ it("gives a new thread its own pane, and Home takes that empty draft back", asyn
   await vi.waitFor(() => expect(paneHeaders()).toHaveLength(2));
   // The plain page of a new thread, not Home.
   expect(find("[data-home]")).toBeNull();
-  await expect.element(group.getByText("New thread")).toBeVisible();
+  await expect.element(group.getByText("New thread").last()).toBeVisible();
 
   await userEvent.click(page.getByRole("button", { name: /^Home/ }));
   await vi.waitFor(() => get("[data-home]"));
@@ -311,7 +311,29 @@ async function chooseInMenu(name: string, item: string) {
 async function startNewThread() {
   await userEvent.click(page.getByRole("button", { name: "Split view" }));
   await userEvent.click(page.getByRole("button", { name: "New thread here" }));
-  await expect.element(group.getByText("New thread")).toBeVisible();
+  await expect.element(group.getByText("New thread").last()).toBeVisible();
+}
+
+const activeMessageBox = () => messageBoxIn(activePane()!)!;
+async function chooseProject(name: string) {
+  await userEvent.click(page.getByRole("combobox", { name: "render" }));
+  await userEvent.click(page.getByRole("option", { name }));
+  await expect.element(page.getByRole("combobox", { name })).toBeVisible();
+}
+/** Opens a new thread that is ready to send in a pane beside thread "one". */
+async function openDraftPane(name: string) {
+  await act(() => {
+    useComposerDraftStore
+      .getState()
+      .setProjectDraftThreadId(
+        scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID),
+        DraftId.make(`draft-${name}`),
+        { threadId: ThreadId.make(name), envMode: "local", workspaceExplicit: true },
+      );
+    splitWith(refOf("one"), refOf(name));
+  });
+  await userEvent.click(page.getByRole("button", { name: "Click to write this thread" }));
+  await vi.waitFor(() => expect(activePane()).toBe(name));
 }
 
 it("closes the pane of an archived thread and goes on with the one beside it", async () => {
@@ -401,6 +423,63 @@ it("closes the pane of a discarded draft, and undo brings both back", async () =
   await expect.element(inPane("unsent").getByText("Fix the footer")).toBeVisible();
 });
 
+it("goes on with the next pane when the draft on screen is discarded", async () => {
+  await using _app = await openAt("one", quiet("one", "two"));
+  await act(() => splitWith(refOf("one"), refOf("two")));
+  await startNewThread();
+  await userEvent.click(activeMessageBox());
+  await userEvent.keyboard("Fix the footer");
+  await expect.element(page.getByText("Fix the footer").first()).toBeVisible();
+  const [draftId] = Object.keys(useComposerDraftStore.getState().draftThreadsByThreadKey).filter(
+    (id) => useComposerDraftStore.getState().getComposerDraft(DraftId.make(id))?.prompt,
+  );
+  await act(() => discardComposerDraft(DraftId.make(draftId!)));
+  await showsLayout("0012 one", "0112 two");
+  expect(find("[data-home]")).toBeNull();
+});
+
+it("gives back both panes when two archives are undone together", async () => {
+  await using _app = await openAt("one", quiet("one", "two", "three"));
+  await act(() => splitWith(refOf("one"), refOf("two")));
+  await act(() => splitWith(refOf("one"), refOf("three")));
+  await showsLayout("0012 one", "0111 two", "1111 three");
+  await chooseInMenu("two", "Archive");
+  await showsLayout("0012 one", "0112 three");
+  await chooseInMenu("one", "Archive");
+  await showsLayout("0022 three");
+  await userEvent.click(page.getByRole("button", { name: /undo/i }));
+  await showsLayout("0012 one", "0111 two", "1111 three");
+});
+
+it("keeps the pane of a thread that is still being sent when another one starts", async () => {
+  using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, () => Effect.never);
+  await using _app = await openAt("one", quiet("one", "two"));
+  await openDraftPane("sending");
+  await userEvent.click(messageBoxIn("sending")!);
+  await userEvent.keyboard("Hello there{Enter}");
+  await vi.waitFor(() => expect(messageBoxIn("sending")?.textContent).toBe(""));
+  await userEvent.keyboard("{Control>}{Shift>}o{/Shift}{/Control}");
+  await vi.waitFor(() => expect(paneHeaders()).toHaveLength(3));
+  expect(paneOf("sending")).toBeVisible();
+});
+
+it("closes the empty pane of a project when another new thread moves to it", async () => {
+  await using _app = await openAt("one", quiet("one", "two"), {
+    extraProjects: [{ id: ProjectId.make("project-docs"), title: "docs" }],
+  });
+  await startNewThread();
+  await chooseProject("docs");
+  await userEvent.click(get(`[data-split-row="${keyOf("one")}"] button`));
+  await vi.waitFor(() => expect(activePane()).toBe("one"));
+  await startNewThread();
+  await vi.waitFor(() => expect(paneHeaders()).toHaveLength(3));
+  await userEvent.click(activeMessageBox());
+  await userEvent.keyboard("Fix the footer");
+  await chooseProject("docs");
+  await vi.waitFor(() => expect(paneHeaders()).toHaveLength(2));
+  await expect.element(page.getByText("Thread unavailable")).not.toBeInTheDocument();
+});
+
 it("keeps one pane for an empty new thread when its project changes", async () => {
   await using _app = await openAt("one", quiet("one", "two"), {
     extraProjects: [{ id: ProjectId.make("project-docs"), title: "docs" }],
@@ -409,9 +488,7 @@ it("keeps one pane for an empty new thread when its project changes", async () =
   await startNewThread();
   await vi.waitFor(() => expect(paneHeaders()).toHaveLength(3));
 
-  await userEvent.click(page.getByRole("combobox", { name: "render" }));
-  await userEvent.click(page.getByRole("option", { name: "docs" }));
-  await expect.element(page.getByRole("combobox", { name: "docs" })).toBeVisible();
+  await chooseProject("docs");
   expect(paneHeaders()).toHaveLength(3);
   expect(group.getByText("New thread").elements()).toHaveLength(1);
 });
@@ -427,19 +504,7 @@ it("keeps the pane of a new thread whose first message fails after another pane 
     },
   );
   await using _app = await openAt("one", quiet("one", "two"));
-  const draftId = DraftId.make("draft-refused");
-  await act(() => {
-    useComposerDraftStore
-      .getState()
-      .setProjectDraftThreadId(scopeProjectRef(ENVIRONMENT_ID, PROJECT_ID), draftId, {
-        threadId: ThreadId.make("refused"),
-        envMode: "local",
-        workspaceExplicit: true,
-      });
-    splitWith(refOf("one"), refOf("refused"));
-  });
-  await userEvent.click(page.getByRole("button", { name: "Click to write this thread" }));
-  await vi.waitFor(() => expect(activePane()).toBe("refused"));
+  await openDraftPane("refused");
   await userEvent.click(messageBoxIn("refused")!);
   await userEvent.keyboard("Hello there{Enter}");
   await vi.waitFor(() => expect(sent).toBeDefined());
