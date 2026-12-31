@@ -431,10 +431,8 @@ it("goes on with the next pane when the draft on screen is discarded", async () 
   await userEvent.click(activeMessageBox());
   await userEvent.keyboard("Fix the footer");
   await expect.element(page.getByText("Fix the footer").first()).toBeVisible();
-  const [draftId] = Object.keys(useComposerDraftStore.getState().draftThreadsByThreadKey).filter(
-    (id) => useComposerDraftStore.getState().getComposerDraft(DraftId.make(id))?.prompt,
-  );
-  await act(() => discardComposerDraft(DraftId.make(draftId!)));
+  const draftId = useComposerDraftStore.getState().getDraftIdByRef(refOf(activePane()!));
+  await act(() => discardComposerDraft(draftId!));
   await showsLayout("0012 one", "0112 two");
   expect(find("[data-home]")).toBeNull();
 });
