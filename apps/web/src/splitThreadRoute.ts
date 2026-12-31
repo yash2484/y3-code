@@ -5,7 +5,7 @@ import { useComposerDraftStore } from "./composerDraftStore";
 import { readThreadShell } from "./state/entities";
 import { buildThreadRouteParams } from "./threadRoutes";
 
-/** Opens a split's thread, which is still a draft until its first message is sent. */
+/** Opens a split's thread, which is still a draft until the server has its first message. */
 export function openSplitThread(
   navigate: ReturnType<typeof useNavigate>,
   ref: ScopedThreadRef,
@@ -13,7 +13,7 @@ export function openSplitThread(
 ) {
   const drafts = useComposerDraftStore.getState();
   const draftId = readThreadShell(ref) === null ? drafts.getDraftIdByRef(ref) : null;
-  if (draftId !== null && drafts.getDraftSession(draftId)?.promotedTo == null) {
+  if (draftId !== null && drafts.getDraftSession(draftId) !== null) {
     return navigate({ to: "/draft/$draftId", params: { draftId }, ...options });
   }
   return navigate({

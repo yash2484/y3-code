@@ -40,15 +40,24 @@ describe("planSplitLeave", () => {
     expect(members()).toEqual(["one", "four"]);
   });
 
-  it("gives back several panes in either order of undo", () => {
-    for (const order of [[0, 1] as const, [1, 0] as const]) {
-      splitTogether([one, two, three]);
-      const first = planSplitLeave(two)!;
-      first.leave();
-      const second = planSplitLeave(one)!;
-      second.leave();
-      for (const index of order) [first, second][index]!.restore();
-      expect(members()).toEqual(["one", "two", "three"]);
+  it("gives back every pane in any order of undo", () => {
+    const orders = [
+      [0, 1, 2],
+      [0, 2, 1],
+      [1, 0, 2],
+      [1, 2, 0],
+      [2, 0, 1],
+      [2, 1, 0],
+    ];
+    for (const order of orders) {
+      splitTogether([one, two, three, refOf("four")]);
+      const leaves = [two, one, three].map((ref) => {
+        const leave = planSplitLeave(ref);
+        leave?.leave();
+        return leave;
+      });
+      for (const index of order) leaves[index]?.restore();
+      expect(members(), order.join()).toEqual(["one", "two", "three", "four"]);
     }
   });
 });

@@ -21,7 +21,7 @@ import { DraftId, useComposerDraftStore } from "~/composerDraftStore";
 import { __setClientSettingsForTests, getClientSettings } from "~/hooks/useSettings";
 import { discardComposerDraft } from "~/lib/discardComposerDraft";
 import { EVEN_SPLIT_LINES } from "~/threadSplit";
-import { exitSplit, setSplitLines, splitWith } from "~/threadSplitStore";
+import { exitSplit, readPaneAfterDraft, setSplitLines, splitWith } from "~/threadSplitStore";
 import { approval, busy } from "../../../test/fakeAgents";
 import {
   answerRpc,
@@ -421,6 +421,7 @@ it("closes the pane of a discarded draft, and undo brings both back", async () =
   await userEvent.click(page.getByRole("button", { name: /undo/i }));
   await showsLayout("0012 one", "0112 unsent");
   await expect.element(inPane("unsent").getByText("Fix the footer")).toBeVisible();
+  expect(readPaneAfterDraft(draftId)).toBeUndefined();
 });
 
 it("goes on with the next pane when the draft on screen is discarded", async () => {
@@ -461,6 +462,36 @@ it("keeps the pane of a thread that is still being sent when another one starts"
   await userEvent.keyboard("{Control>}{Shift>}o{/Shift}{/Control}");
   await vi.waitFor(() => expect(paneHeaders()).toHaveLength(3));
   expect(paneOf("sending")).toBeVisible();
+});
+
+it("keeps the split when a thread that is still being sent is clicked", async () => {
+  using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, () => Effect.never);
+  await using _app = await openAt("one", quiet("one", "two"));
+  await openDraftPane("leaving");
+  await userEvent.click(messageBoxIn("leaving")!);
+  await userEvent.keyboard("Hello there{Enter}");
+  await vi.waitFor(() => expect(messageBoxIn("leaving")?.textContent).toBe(""));
+  await userEvent.click(get(`[data-split-row="${keyOf("one")}"] button`));
+  await vi.waitFor(() => expect(activePane()).toBe("one"));
+
+  await userEvent.click(inPane("leaving").getByText("Sending your message…"));
+  await showsLayout("0012 one", "0112 leaving");
+  expect(activePane()).toBe("one");
+  // From the sidebar it still opens in its place, where the sent draft waits for its thread.
+  await userEvent.click(get(`[data-split-row="${keyOf("leaving")}"] button`));
+  await vi.waitFor(() => expect(activePane()).toBe("leaving"));
+  await showsLayout("0012 one", "0112 leaving");
+});
+
+it("puts the new thread in the active pane after a message is sent in the background", async () => {
+  using _launch = answerRpc(ORCHESTRATION_V2_WS_METHODS.launchThread, () => Effect.never);
+  await using _app = await openAt("one", quiet("one", "two"));
+  await openDraftPane("sent");
+  await userEvent.click(messageBoxIn("sent")!);
+  await userEvent.keyboard("Hello there{Control>}{Enter}{/Control}");
+  await vi.waitFor(() => expect(["one", "sent"]).not.toContain(activePane()));
+  expect(paneHeaders()).toHaveLength(2);
+  expect(paneOf("one")).toBeVisible();
 });
 
 it("closes the empty pane of a project when another new thread moves to it", async () => {

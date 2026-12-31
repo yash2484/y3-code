@@ -14,7 +14,7 @@ import {
 } from "../composerDraftStore";
 import { showThreadUndoNotice } from "../hooks/showThreadUndoNotice";
 import * as ThreadUndo from "@t3tools/client-runtime/state/thread-undo";
-import { planSplitLeave, setPaneAfterDraft } from "../threadSplitStore";
+import { forgetPaneAfterDraft, planSplitLeave, setPaneAfterDraft } from "../threadSplitStore";
 import { releaseDraftAttachments } from "./attachmentUploadQueue";
 
 /** Drops a draft's content now, with no undo; staged uploads were already started, so release them. */
@@ -116,6 +116,7 @@ export function discardComposerDraft(target: ComposerThreadTarget): void {
         };
       });
       splitLeave?.restore();
+      forgetPaneAfterDraft();
       if (wasFollowUpDraft) markFollowUpDraft(target);
       return AsyncResult.success(undefined);
     },

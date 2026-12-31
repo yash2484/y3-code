@@ -76,7 +76,7 @@ import {
   encodeComposerContextFragment,
 } from "@t3tools/shared/composerContextClipboard";
 import { newMessageId, newThreadId } from "~/lib/utils";
-import { renameInSplit } from "../../threadSplitStore";
+import { renameInSplit, startThreadInActivePane } from "../../threadSplitStore";
 import { planAdvanceToNextThread } from "../../advanceToNextThread";
 import { useNewThreadHandler } from "../../hooks/useHandleNewThread";
 import { readPendingWorkspaceDefault } from "../../lib/draftWorkspaceDefaults";
@@ -1762,13 +1762,15 @@ export function useComposerSend(input: ComposerSendInput) {
       if (backgroundThreadRef) {
         try {
           backgroundDraftOpened = Boolean(
-            await handleNewThread(
-              scopeProjectRef(activeProject.environmentId, activeProject.id),
-              resolveBackgroundDraftWorkspaceOptions({
-                envMode: sendEnvMode,
-                branch: activeThreadBranch,
-                startFromOrigin,
-              }),
+            await startThreadInActivePane(() =>
+              handleNewThread(
+                scopeProjectRef(activeProject.environmentId, activeProject.id),
+                resolveBackgroundDraftWorkspaceOptions({
+                  envMode: sendEnvMode,
+                  branch: activeThreadBranch,
+                  startFromOrigin,
+                }),
+              ),
             ),
           );
         } catch (error) {
@@ -1837,7 +1839,8 @@ export function useComposerSend(input: ComposerSendInput) {
             });
           }
         } else if (currentRouteThreadKeyRef.current === routeThreadKey) {
-          if (submissionIntent === "background") handleNewThreadInActiveProject();
+          if (submissionIntent === "background")
+            startThreadInActivePane(handleNewThreadInActiveProject);
           else advanceToNextThread?.();
         }
         void recordPromptSent(environmentId);

@@ -260,6 +260,7 @@ export function useIsZoomed() {
 }
 
 let newThreadJoins = false;
+let newThreadReplaces = false;
 
 /** Runs `start`, whose new thread opens beside the open one even without a split. */
 export async function startThreadBeside(start: () => Promise<unknown>) {
@@ -268,6 +269,17 @@ export async function startThreadBeside(start: () => Promise<unknown>) {
     await start();
   } finally {
     newThreadJoins = false;
+  }
+}
+
+/** Runs `start`, whose new thread takes the active pane instead of getting one of its own. */
+export function startThreadInActivePane<Result>(start: () => Result) {
+  newThreadReplaces = true;
+  try {
+    // The place is chosen before `start` waits for anything.
+    return start();
+  } finally {
+    newThreadReplaces = false;
   }
 }
 
@@ -283,7 +295,7 @@ export function placeNewThread(ref: ScopedThreadRef, isActiveEmpty: boolean) {
   const isSplit = main !== null && splitLayout(split, main).peers.length > 0;
   if (main === null || (!isSplit && !newThreadJoins)) return closeSplit(ref);
   setZoomed(false);
-  if (isSplit && isActiveEmpty) {
+  if (isSplit && (isActiveEmpty || newThreadReplaces)) {
     if (isInSplit(ref)) closeSplit(main);
     else showInActivePane(main, ref);
     return;
@@ -423,8 +435,11 @@ export function planSplitLeave(ref: ScopedThreadRef) {
     /** Undo: gives the pane back, unless the split has changed since. */
     restore() {
       if (!restore()) return void waitingRestores.add(restore);
-      for (const waiting of [...waitingRestores].reverse()) {
-        if (waiting()) waitingRestores.delete(waiting);
+      // Each pane given back can be the one that another undo waits for.
+      for (;;) {
+        const restored = [...waitingRestores].find((waiting) => waiting());
+        if (!restored) return;
+        waitingRestores.delete(restored);
       }
     },
   };
@@ -438,6 +453,10 @@ let paneAfterDraft: {
 /** Names the pane that the page of a discarded draft goes on with. */
 export function setPaneAfterDraft(draftId: string, next: ScopedThreadRef | undefined) {
   paneAfterDraft = { draftId, next };
+}
+
+export function forgetPaneAfterDraft() {
+  paneAfterDraft = null;
 }
 
 export const readPaneAfterDraft = (draftId: string) =>

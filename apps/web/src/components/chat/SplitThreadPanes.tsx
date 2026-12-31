@@ -479,14 +479,24 @@ function SplitPaneOutline() {
   );
 }
 
-/** A thread not sent yet: writing it needs the full chat, which only the active pane has. */
+/** A thread the server does not have yet: writing it needs the full chat of the active pane. */
 function SplitDraft({ threadRef }: { threadRef: ScopedThreadRef }) {
   const gt = useGT();
   const activate = useActivateSplitPane(threadRef);
+  const isSending = useComposerDraftStore(
+    (store) => store.getDraftSessionByRef(threadRef)?.promotedTo != null,
+  );
   const prompt = useComposerDraftStore((store) => {
     const draftId = store.getDraftIdByRef(threadRef);
     return draftId === null ? "" : (store.getComposerDraft(draftId)?.prompt ?? "").trim();
   });
+  if (isSending) {
+    return (
+      <p role="status" className="m-auto p-6 text-sm text-muted-foreground">
+        {gt`Sending your message…`}
+      </p>
+    );
+  }
   return (
     <button
       type="button"
