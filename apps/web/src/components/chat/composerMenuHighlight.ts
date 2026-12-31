@@ -1,3 +1,5 @@
+import { SLASH_BACK_ID } from "../../slashMenu/slashMenu.logic";
+
 export function resolveComposerMenuActiveItemId(input: {
   items: ReadonlyArray<{ id: string }>;
   highlightedItemId: string | null;
@@ -16,5 +18,5 @@ export function resolveComposerMenuActiveItemId(input: {
     return input.highlightedItemId;
   }
 
-  return input.items[0]?.id ?? null;
+  return (input.items.find((item) => item.id !== SLASH_BACK_ID) ?? input.items[0])?.id ?? null;
 }

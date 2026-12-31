@@ -12,6 +12,8 @@ import type { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/
 import type { ServerProviderSkill, ServerProviderSlashCommand } from "@t3tools/contracts/server";
 import {
   BlocksIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
   FolderIcon,
   MessagesSquareIcon,
   PackageIcon,
@@ -33,8 +35,14 @@ import {
 import { type ComposerSlashCommand, type ComposerTriggerKind } from "../../composer-logic";
 import { observeResize } from "~/lib/observeResize";
 import { cn } from "~/lib/utils";
+import {
+  slashSectionOf,
+  splitAtMatch,
+  type SlashMenuItem,
+  type SlashSection,
+} from "../../slashMenu/slashMenu.logic";
 import { Badge } from "../ui/badge";
-import { Command, CommandGroup, CommandItem, CommandList } from "../ui/command";
+import { Command, CommandGroup, CommandGroupLabel, CommandItem, CommandList } from "../ui/command";
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { EnvironmentMachineIcon } from "../EnvironmentMachineIcon";
 import { PierreEntryIcon } from "./PierreEntryIcon";
@@ -77,6 +85,15 @@ export type ComposerCommandItem =
     }
   | {
       id: string;
+      type: "slash-section";
+      section: SlashSection;
+      /** Whether it shows its section whole, so choosing it leads back. */
+      isOpen: boolean;
+      label: string;
+      description: string;
+    }
+  | {
+      id: string;
       type: "pull-request";
       pullRequest: PullRequestContextMetadata;
       label: string;
@@ -110,6 +127,25 @@ export type ComposerCommandItem =
       description: string;
     };
 
+const SECTION_LABEL: Record<SlashSection, string> = {
+  skills: msg("Skills"),
+  commands: msg("Commands"),
+};
+
+/** The `/` menu's sections. One that is open whole has its name in the row that leads back. */
+function groupItems(items: ComposerCommandItem[], isSlashMenu: boolean) {
+  if (!isSlashMenu) return [{ section: null, items }];
+  const groups: { section: SlashSection | null; items: ComposerCommandItem[] }[] = [];
+  const isOpen = items.some((item) => item.type === "slash-section" && item.isOpen);
+  for (const item of items) {
+    const section = isOpen ? null : slashSectionOf(item as SlashMenuItem);
+    const group = groups.at(-1);
+    if (group?.section === section) group.items.push(item);
+    else groups.push({ section, items: [item] });
+  }
+  return groups;
+}
+
 const HIDDEN_BY_MODAL = '[aria-hidden="true"], [inert]';
 
 function isOwnFocusTarget(list: HTMLElement, listId: string, node: EventTarget | null) {
@@ -126,6 +162,8 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
   resolvedTheme: "light" | "dark";
   isLoading: boolean;
   triggerKind: ComposerTriggerKind | null;
+  /** The text typed after the trigger. */
+  query?: string;
   emptyStateText?: string;
   activeItemId: string | null;
   onHighlightedItemChange: (itemId: string | null) => void;
@@ -134,6 +172,7 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
 }) {
   const gt = useGT();
   const m = useMessages();
+  const isSlashMenu = props.triggerKind === "slash-command";
   const listRef = useRef<HTMLDivElement>(null);
   const highlightScrollTopRef = useRef<number | null>(null);
   const pointerHighlightedItemIdRef = useRef<string | null>(null);
@@ -258,24 +297,30 @@ export const ComposerCommandMenu = memo(function ComposerCommandMenu(props: {
               props.triggerKind ? m(LISTBOX_LABEL_BY_TRIGGER[props.triggerKind]) : undefined
             }
             className="min-h-0 scroll-pb-6"
-            scrollAreaClassName="max-h-72"
+            scrollAreaClassName={isSlashMenu ? "max-h-96" : "max-h-72"}
           >
-            <CommandGroup>
-              {props.items.map((item) => (
-                <ComposerCommandMenuItem
-                  key={item.id}
-                  optionId={composerSuggestionOptionId(props.listId, item.id)}
-                  item={item}
-                  triggerKind={props.triggerKind}
-                  resolvedTheme={props.resolvedTheme}
-                  isActive={props.activeItemId === item.id}
-                  descriptionDismissed={props.activeItemId === item.id && descriptionDismissed}
-                  onDescriptionDismissedChange={setDescriptionDismissed}
-                  onPointerHighlight={onPointerHighlight}
-                  onSelect={props.onSelect}
-                />
-              ))}
-            </CommandGroup>
+            {groupItems(props.items, isSlashMenu).map((group) => (
+              <CommandGroup key={group.section ?? "all"}>
+                {group.section ? (
+                  <CommandGroupLabel>{m(SECTION_LABEL[group.section])}</CommandGroupLabel>
+                ) : null}
+                {group.items.map((item) => (
+                  <ComposerCommandMenuItem
+                    key={item.id}
+                    optionId={composerSuggestionOptionId(props.listId, item.id)}
+                    item={item}
+                    triggerKind={props.triggerKind}
+                    slashQuery={isSlashMenu ? (props.query ?? "") : ""}
+                    resolvedTheme={props.resolvedTheme}
+                    isActive={props.activeItemId === item.id}
+                    descriptionDismissed={props.activeItemId === item.id && descriptionDismissed}
+                    onDescriptionDismissedChange={setDescriptionDismissed}
+                    onPointerHighlight={onPointerHighlight}
+                    onSelect={props.onSelect}
+                  />
+                ))}
+              </CommandGroup>
+            ))}
           </CommandList>
         ) : (
           <div className="px-5 pt-3.5 pb-7">
@@ -304,6 +349,7 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
   optionId: string;
   item: ComposerCommandItem;
   triggerKind: ComposerTriggerKind | null;
+  slashQuery: string;
   resolvedTheme: "light" | "dark";
   isActive: boolean;
   descriptionDismissed: boolean;
@@ -314,8 +360,15 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
   const m = useMessages();
   const skillSourceKind =
     props.item.type === "skill" ? resolveProviderSkillSourceKind(props.item.skill) : null;
-  const isSlashSkill =
-    props.triggerKind === "slash-command" && props.item.type === "skill" ? props.item.skill : null;
+  const isSlashMenu = props.triggerKind === "slash-command";
+  const section = props.item.type === "slash-section" ? props.item : null;
+  // The section's heading already says which of the two it is.
+  const label = !isSlashMenu
+    ? props.item.label
+    : props.item.type === "skill"
+      ? formatProviderSkillDisplayName(props.item.skill)
+      : props.item.label.replace(/^\//, "");
+  const match = isSlashMenu && !section ? splitAtMatch(label, props.slashQuery) : null;
   const pullRequestPresentation =
     props.item.type === "pull-request" ? resolvePullRequestState(props.item.pullRequest, m) : null;
   const descriptionRef = useRef<HTMLSpanElement>(null);
@@ -390,15 +443,27 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
           className={cn("size-4 shrink-0", pullRequestPresentation.toneClassName)}
         />
       ) : null}
+      {section?.isOpen ? (
+        <ChevronLeftIcon aria-hidden className="size-4 shrink-0 text-secondary-label" />
+      ) : null}
       <span className="flex min-w-0 flex-1 items-center gap-2">
-        <span className="min-w-0 max-w-[45%] shrink-0 truncate font-sans text-xs font-medium">
-          {isSlashSkill ? (
+        <span
+          className={cn(
+            "min-w-0 max-w-[45%] shrink-0 truncate font-sans text-xs",
+            isSlashMenu && !section && props.slashQuery.trim() !== ""
+              ? "text-secondary-label"
+              : "font-medium",
+            section && "text-secondary-label",
+          )}
+        >
+          {match ? (
             <>
-              <span className="text-secondary-label">/skill:</span>
-              {formatProviderSkillDisplayName(isSlashSkill)}
+              {match[0]}
+              <b className="font-semibold text-foreground">{match[1]}</b>
+              {match[2]}
             </>
           ) : (
-            props.item.label
+            label
           )}
         </span>
         <Tooltip open={descriptionTruncated && !props.descriptionDismissed}>
@@ -423,6 +488,9 @@ const ComposerCommandMenuItem = memo(function ComposerCommandMenuItem(props: {
             kind={skillSourceKind}
             showSkillSuffix={props.triggerKind === "skill"}
           />
+        ) : null}
+        {section && !section.isOpen ? (
+          <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-secondary-label" />
         ) : null}
       </span>
     </CommandItem>

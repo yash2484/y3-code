@@ -49,6 +49,8 @@ import { useEnvironmentQuery } from "~/state/query";
 import { useComposerPathSearch, useDebouncedValue, useThreadSearch } from "~/state/queries";
 import { rankPullRequestMatches } from "../pullRequest/pullRequestList.logic";
 import type { ComposerCommandItem } from "./ComposerCommandMenu";
+import { arrangeSlashMenu, type SlashSection } from "../../slashMenu/slashMenu.logic";
+import { useSlashPicks } from "../../slashMenu/slashPicks";
 import { matchComposerModelItems } from "./composerModelMentions";
 import type { ModelEsque } from "./providerIconUtils";
 import type { ProviderInstanceEntry } from "../../providerInstances";
@@ -68,6 +70,10 @@ const BTW_COMMAND_DESCRIPTION = msg("Same as /side");
 const FORK_COMMAND_DESCRIPTION = msg("Fork from the last response");
 const CLEAR_COMMAND_DESCRIPTION = msg("Start a fresh session; earlier messages stay visible");
 const WRAPPED_COMMAND_DESCRIPTION = msg("Open your T3 Code Wrapped 2026");
+const ALL_SKILLS = msg("All skills");
+const ALL_COMMANDS = msg("All commands");
+const ALL_MATCHING_SKILLS = msg("All matching skills");
+const ALL_MATCHING_COMMANDS = msg("All matching commands");
 const EMPTY_PULL_REQUEST_LIST_TARGETS: ReadonlyArray<EnvironmentQueryTarget<PullRequestListInput>> =
   [];
 
@@ -127,6 +133,13 @@ export function useComposerMenuItems({
   // Thread mentions rank by recency as of when the composer mounted.
   const [now] = useState(() => Date.now());
   const composerTriggerKind = composerTrigger?.kind ?? null;
+  const slashPicks = useSlashPicks();
+  const [openSlash, setOpenSlash] = useState<{ query: string; section: SlashSection } | null>(null);
+  const slashQuery = composerTrigger?.kind === "slash-command" ? composerTrigger.query : null;
+  // Typing or closing the menu leads back to both sections.
+  if (openSlash !== null && openSlash.query !== slashQuery) setOpenSlash(null);
+  const openSlashSection = (section: SlashSection | null) =>
+    setOpenSlash(section === null || slashQuery === null ? null : { query: slashQuery, section });
   const pathTriggerQuery =
     composerTrigger?.kind === "path" ? composerSearchQuery(composerTrigger) : "";
   const pullRequestTriggerQuery =
@@ -389,7 +402,18 @@ export function useComposerMenuItems({
         [...builtInSlashCommandItems, ...visibleProviderSlashCommandItems, ...skillItems],
         slashCommandAtPromptStart,
       );
-      return dedupeSlashMenuItems(searchSlashCommandItems(slashCommandItems, query));
+      return arrangeSlashMenu(
+        dedupeSlashMenuItems(searchSlashCommandItems(slashCommandItems, query)),
+        {
+          query,
+          picks: slashPicks,
+          openSection: openSlash?.section ?? null,
+          allLabel: {
+            skills: messages(query ? ALL_MATCHING_SKILLS : ALL_SKILLS),
+            commands: messages(query ? ALL_MATCHING_COMMANDS : ALL_COMMANDS),
+          },
+        },
+      );
     }
     if (composerTrigger.kind === "skill") {
       return searchProviderSkills(selectedProviderSkills, composerTrigger.query).map((skill) => ({
@@ -514,5 +538,5 @@ export function useComposerMenuItems({
       : gt`No matching command.`;
   })();
 
-  return { items, settledTrigger, isLoading, emptyState };
+  return { items, settledTrigger, isLoading, emptyState, openSlashSection };
 }
