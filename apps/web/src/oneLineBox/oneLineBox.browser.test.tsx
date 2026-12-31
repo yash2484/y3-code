@@ -94,7 +94,7 @@ it("shows a whole voice error above the box", async () => {
     },
   };
   const hears = CODEX_PROVIDER.models.map((model) => ({ ...model, supportsAudioInput: true }));
-  await using _app = await openChat(threadWithHistory("voice", 1), {
+  await using _app = await openChat(threadWithHistory("voice", 12), {
     ...CODEX_PROVIDER,
     models: hears,
   });
@@ -113,6 +113,15 @@ it("shows a whole voice error above the box", async () => {
   for (const button of notice.querySelectorAll("button")) {
     expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(edges.right);
   }
+  // Scrolled up, the button that leads back to the end sits between the box and the notice.
+  await userEvent.wheel(page.getByText("voice: question 11"), { delta: { y: -900 } });
+  const toEnd = page.getByRole("button", { name: "Scroll to end" });
+  await expect.element(toEnd).toBeVisible();
+  await vi.waitFor(() =>
+    expect(notice.getBoundingClientRect().bottom).toBeLessThanOrEqual(
+      toEnd.element().getBoundingClientRect().top,
+    ),
+  );
 });
 
 it("is tall while an approval waits", async () => {

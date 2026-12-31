@@ -329,6 +329,8 @@ export function ComposerSpeechNotice(props: {
   state: VoiceInputState;
   download: DownloadProgress;
   disabled?: boolean;
+  /** Leaves room for the button that floats above a one-line box. */
+  aboveScrollToEnd?: boolean | undefined;
   onStart(): void;
   onCancel(): void;
   onCancelDownload(): void;
@@ -380,7 +382,12 @@ export function ComposerSpeechNotice(props: {
     ) : null;
   // The capsules are translucent; this backs them so text under the notice does not show through.
   return content ? (
-    <div className="absolute end-0 bottom-full z-20 mb-2 w-max max-w-[min(22rem,100%)] rounded-full bg-popover shadow-lg">
+    <div
+      className={cn(
+        "absolute end-0 bottom-full z-20 w-max max-w-[min(22rem,100%)] rounded-full bg-popover shadow-lg",
+        props.aboveScrollToEnd ? "mb-12" : "mb-2",
+      )}
+    >
       {content}
     </div>
   ) : null;

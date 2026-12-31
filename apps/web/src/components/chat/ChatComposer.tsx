@@ -2588,6 +2588,13 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
       />
     </div>
   ) : null;
+  const hasSettingsRow = props.settingsHost !== undefined;
+  // A question, an approval and pasted keys put wide buttons beside the text.
+  const isOneLineBox =
+    hasSettingsRow &&
+    pendingUserInputs.length === 0 &&
+    !isComposerApprovalState &&
+    keys.length === 0;
   const speechDownload = speechInput.state.phase === "idle" ? (speechInput.download ?? null) : null;
   const downloadSpeechModel = useStableCallback(() => void speechInput.setup.download());
   const cancelSpeechModelDownload = useStableCallback(
@@ -2602,6 +2609,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
         <ComposerSpeechNotice
           state={speechInput.state}
           download={speechDownload}
+          aboveScrollToEnd={isOneLineBox && props.scrollToEndShown && !composerSuggestionsVisible}
           disabled={
             dictationDisabled ||
             (!speechInput.available && speechInput.state.errorAction !== "settings")
@@ -3471,13 +3479,6 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
   });
   const hasBlockingComposerTopDrawer = pendingUserInputs.length > 0;
   const composerControlsCollapsed = isComposerCollapsedMobile;
-  const hasSettingsRow = props.settingsHost !== undefined;
-  // A question, an approval and pasted keys put wide buttons beside the text.
-  const isOneLineBox =
-    hasSettingsRow &&
-    pendingUserInputs.length === 0 &&
-    !isComposerApprovalState &&
-    keys.length === 0;
   // The collapsed mobile web composer keeps a second controls row inside the card.
   const showInlineRestingControls = isComposerCollapsedMobile;
   const composerControlsHidden = showInlineRestingControls && !restingControlsVisible;
