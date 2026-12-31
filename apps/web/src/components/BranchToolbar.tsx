@@ -168,6 +168,10 @@ interface BranchToolbarProps {
   composerTarget?: ComposerThreadTarget | undefined;
   /** Shown at the end of the composer strip, such as the new thread's permissions. */
   trailing?: ReactNode;
+  /** Starts the composer row. The row then shows without a project too. */
+  leading?: ReactNode;
+  /** Leaves the machine and worktree out of the composer row. */
+  branchOnly?: boolean;
   availableEnvironments?: readonly EnvironmentOption[];
   onEnvironmentChange?: (environmentId: EnvironmentId) => void;
 }
@@ -766,6 +770,8 @@ export const BranchToolbar = memo(function BranchToolbar({
   availableEnvironments,
   onEnvironmentChange,
   trailing,
+  leading,
+  branchOnly = false,
 }: BranchToolbarProps) {
   const m = useMessages();
   const branchSelectorRef = useRef<BranchToolbarBranchSelectorHandle>(null);
@@ -837,7 +843,9 @@ export const BranchToolbar = memo(function BranchToolbar({
   const [attachStrip, labelsOverflow] = useLabelsOverflow();
   const plainProjectBaseBranch = useWorktreeBaseBranch(activeProject ?? null);
 
-  if (!activeProject) return null;
+  if (!activeProject) {
+    return leading ? <ComposerSurface.ContextStrip>{leading}</ComposerSurface.ContextStrip> : null;
+  }
 
   const startsNewWorktree =
     showGitControls && effectiveEnvMode === "worktree" && activeWorktreePath === null;
@@ -922,12 +930,13 @@ export const BranchToolbar = memo(function BranchToolbar({
       data-compact={labelsOverflow ? "" : undefined}
       className={cn("gap-1 text-xs font-normal text-foreground/70 dark:text-muted-foreground")}
     >
-      {showGitControls ? (
+      {leading}
+      {showGitControls && !branchOnly ? (
         <div className="contents @xl/composer-surface:hidden">
           <RunContextSelector {...runContextProps} />
         </div>
       ) : null}
-      {showGitControls || showEnvironmentIndicator ? (
+      {!branchOnly && (showGitControls || showEnvironmentIndicator) ? (
         <div
           className={cn(
             "min-h-7 min-w-10 items-center gap-1 sm:min-h-6",

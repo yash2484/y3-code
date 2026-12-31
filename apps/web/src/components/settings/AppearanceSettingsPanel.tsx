@@ -25,6 +25,7 @@ import { useEnvironmentIdentificationMode } from "../../hooks/useSettings";
 import { useTheme } from "../../hooks/useTheme";
 import { FaceSettings } from "../../faces/FaceSettings";
 import { RowColorSettings } from "../../sidebarColors/RowColorSettings";
+import { OneLineBoxSetting } from "../../oneLineBox/OneLineBoxSetting";
 import { BackgroundSettings } from "../../pixels/BackgroundSettings";
 import { useScopedSettings, useUpdateScopedSettings } from "./useScopedSettings";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
@@ -276,6 +277,7 @@ export function AppearanceSettingsPanel() {
         <BackgroundSettings />
         <FaceSettings />
         <RowColorSettings />
+        <OneLineBoxSetting />
 
         <SettingsRow
           {...searchableSetting("shared-panel-width")}

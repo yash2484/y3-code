@@ -428,6 +428,12 @@ const SETTINGS_SEARCH_ITEMS = [
     ],
   },
   {
+    id: "one-line-box",
+    title: msg("One-line message box"),
+    to: "/settings/appearance",
+    searchTerms: [msg("composer input height compact tall model effort permissions branch row")],
+  },
+  {
     id: "diff-color-scheme",
     title: msg("Diff colors"),
     to: "/settings/diffs",

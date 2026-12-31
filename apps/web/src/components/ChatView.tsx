@@ -267,6 +267,8 @@ import {
 } from "./chat/ThreadHandoffBanner";
 import { BranchToolbar, type BranchToolbarHandle } from "./BranchToolbar";
 import { ComposerContextPermissions } from "./ComposerContextPermissions";
+import { BoxSettings } from "../oneLineBox/BoxSettings";
+import { useOneLineBox } from "../oneLineBox/useOneLineBox";
 import { makeWorkspaceFileDropHandlers } from "./chat/workspaceFileDrop";
 import { isEditableFocused } from "../lib/editableFocus";
 import { backgroundVoiceInput, hasPresentedActiveVoiceInput } from "../speech/voiceInputSession";
@@ -2204,6 +2206,15 @@ export default function ChatView(props: ChatViewProps) {
       isGitRepo,
       showEnvironmentIndicator: showComposerEnvironmentIndicator,
     });
+  const hasOneLineBox =
+    useOneLineBox().isOn &&
+    isServerThread &&
+    !isDraftHeroState &&
+    !embedded &&
+    !isMobileViewport &&
+    !showProviderSubagentBar;
+  const [boxSettingsHost, setBoxSettingsHost] = useState<HTMLElement | null>(null);
+  const showBoxRow = showComposerContextStrip || hasOneLineBox;
   const terminalShortcutLabelOptions = {
     context: {
       terminalFocus: true,
@@ -4552,7 +4563,7 @@ export default function ChatView(props: ChatViewProps) {
                       onOpenThread={onOpenRelatedThreadStable}
                     />
                     <div className="relative">
-                      <ComposerSurface.Shell contextRow={showComposerContextStrip}>
+                      <ComposerSurface.Shell contextRow={showBoxRow}>
                         <ComposerSurface.Host
                           inert={queuedRunEdit.isSaving}
                           aria-busy={queuedRunEdit.isSaving}
@@ -4707,8 +4718,9 @@ export default function ChatView(props: ChatViewProps) {
                                 }
                                 onComposerOverlayHeightChange={publishComposerOverlayHeightStable}
                                 permissionsShownInStrip={
-                                  showComposerContextStrip && !isServerThread
+                                  hasOneLineBox || (showComposerContextStrip && !isServerThread)
                                 }
+                                settingsHost={hasOneLineBox ? boxSettingsHost : undefined}
                                 promptRef={promptRef}
                                 composerImagesRef={composerImagesRef}
                                 composerFilesRef={composerFilesRef}
@@ -4768,7 +4780,7 @@ export default function ChatView(props: ChatViewProps) {
                             data-terminal-open={terminalUiState.terminalOpen ? "true" : undefined}
                             className="relative z-0"
                           >
-                            {showComposerContextStrip && (
+                            {showBoxRow && (
                               <div className="pointer-events-auto">
                                 <BranchToolbar
                                   forceNewWorktree={multipleModelSelections !== null}
@@ -4811,6 +4823,23 @@ export default function ChatView(props: ChatViewProps) {
                                       : undefined
                                   }
                                   availableEnvironments={logicalProjectEnvironments}
+                                  branchOnly={!showComposerContextStrip}
+                                  leading={
+                                    hasOneLineBox ? (
+                                      <BoxSettings hostRef={setBoxSettingsHost}>
+                                        <ComposerContextPermissions
+                                          environmentId={environmentId}
+                                          runtimeMode={runtimeMode}
+                                          supportedRuntimeModes={
+                                            activeProviderStatus?.supportedRuntimeModes
+                                          }
+                                          instanceId={activeProviderStatus?.instanceId}
+                                          cwd={gitCwd}
+                                          onRuntimeModeChange={handleRuntimeModeChangeStable}
+                                        />
+                                      </BoxSettings>
+                                    ) : undefined
+                                  }
                                   {...(isServerThread
                                     ? {}
                                     : {
