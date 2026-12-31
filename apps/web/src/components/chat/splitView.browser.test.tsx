@@ -619,6 +619,13 @@ it("gives every pane a one-line message box with its own settings below", async 
     const box = paneOf(name).querySelector('[data-chat-composer-main-surface="true"]')!;
     await vi.waitFor(() => expect(box.getBoundingClientRect().height).toBeLessThan(56));
   }
+  // The placeholder does not wrap in a narrow pane.
+  await page.viewport(1100, 900);
+  await vi.waitFor(() => expect(paneOf("two").getBoundingClientRect().width).toBeLessThan(430));
+  for (const name of ["one", "two"]) {
+    const box = paneOf(name).querySelector('[data-chat-composer-main-surface="true"]')!;
+    await vi.waitFor(() => expect(box.getBoundingClientRect().height).toBeLessThan(56));
+  }
   // The picker of a pane that is not active opens on the first click.
   await userEvent.click(inPane("two").getByRole("button", { name: /^Permissions/ }));
   await expect.element(page.getByRole("menu").or(page.getByRole("listbox")).first()).toBeVisible();

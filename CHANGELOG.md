@@ -11,7 +11,7 @@ A smaller message box, a quicker `/` menu, the pictures agents look at, and new 
 - When an agent looks at a picture, a small copy is on the line of that action. It stays there when the finished turn folds. Click it to enlarge it, and use the arrow keys for the next one.
 - A finished turn with more than 150 actions shows its pictures only once you open it, because T3 Code does not load the actions before that.
 - The message box starts as one line and grows as you type. The model, effort, permissions and branch are in a row below it.
-- Home, new threads and side chats keep the tall box, and so does a question or an approval. Settings, Appearance has "One-line message box" to bring the tall one back everywhere.
+- Home, new threads and side chats keep the tall box, and so do a question, an approval and a window less than 640 pixels wide. Settings, Appearance has "One-line message box" to bring the tall one back everywhere.
 - The icons are from [Phosphor](https://phosphoricons.com) in bold. About 25 keep their old drawing, because Phosphor has none that says the same, such as a closed or a draft pull request.
 - Fixed in split view: a thread no longer leaves the split when you send a message from its pane, and undoing several archives brings every pane back.
 - Ctrl+Enter starts a thread in the background and gives you an empty new one. In a split, that empty one now takes the active pane.
@@ -171,6 +171,7 @@ These are running totals, to compare one version with the next.
 
 | Version | T3 Code | Features | Tests added | T3 Code files edited |
 | ------- | ------- | -------: | ----------: | -------------------: |
+| 1.7     | 0.1.18  |       10 |         190 |                   57 |
 | 1.6     | 0.1.18  |        9 |         164 |                   45 |
 | 1.5.3   | 0.1.18  |        8 |         125 |                   28 |
 | 1.5.1   | 0.1.18  |        7 |         115 |                   28 |

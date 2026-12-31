@@ -5424,6 +5424,7 @@ export const ChatComposer = memo(function ChatComposer(props: ChatComposerProps)
                       showMobilePendingAnswerActions && "max-sm:pb-12",
                       isOneLineBox && ONE_LINE_BOX.editor,
                     )}
+                    placeholderClassName={isOneLineBox ? ONE_LINE_BOX.placeholder : ""}
                     onChange={onPromptChangeStable}
                     onCommandKeyDown={onComposerCommandKeyStable}
                     onPageScrollKeyDown={onPageScrollKeyDown}

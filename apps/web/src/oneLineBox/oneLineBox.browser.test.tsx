@@ -10,6 +10,7 @@ import {
   type FakeDriver,
   type FakeThread,
   installFakeEnvironment,
+  setFakeCheckouts,
   threadWithHistory,
 } from "../../test/fakeEnvironment";
 import { approval } from "../../test/fakeAgents";
@@ -26,12 +27,12 @@ vi.mock("../../../../packages/client-runtime/src/connection/driver.ts", async (i
   return { ...actual, layer: Layer.succeed(actual.ConnectionDriver, fakeDriver) };
 });
 
-async function openChat(thread: FakeThread) {
+async function openChat(thread: FakeThread, provider: typeof CODEX_PROVIDER = CODEX_PROVIDER) {
   await page.viewport(1280, 860);
   localStorage.removeItem("t3code:one-line-box:v1");
   const environment = installFakeEnvironment([thread], {
     acceptCommands: true,
-    providers: [CODEX_PROVIDER],
+    providers: [provider],
   });
   const app = await openApp(`/${ENVIRONMENT_ID}/${thread.id}`);
   return {
@@ -63,6 +64,9 @@ it("starts as one line, grows with the text and shrinks again", async () => {
 });
 
 it("puts the model, permissions and branch in the row below", async () => {
+  using _git = setFakeCheckouts({
+    "/workspace/render": { branch: "main", insertions: 0, deletions: 0 },
+  });
   await using _app = await openChat(threadWithHistory("settings", 1));
   await vi.waitFor(() => expect(row()?.textContent).toContain("GPT-5.4"));
   const settings = page.elementLocator(row()!);
@@ -75,6 +79,40 @@ it("puts the model, permissions and branch in the row below", async () => {
     .element(page.getByRole("dialog").or(page.getByRole("listbox")).first())
     .toBeVisible();
   await userEvent.keyboard("{Escape}");
+});
+
+it("shows a whole voice error above the box", async () => {
+  // Kept as a file, so no speech model is needed.
+  localStorage.setItem("t3code:voice-raw-audio:v1", "true");
+  const { mediaDevices } = navigator;
+  const { getUserMedia } = mediaDevices;
+  mediaDevices.getUserMedia = () => Promise.reject(new DOMException("", "NotFoundError"));
+  using _restore = {
+    [Symbol.dispose]() {
+      mediaDevices.getUserMedia = getUserMedia;
+      localStorage.removeItem("t3code:voice-raw-audio:v1");
+    },
+  };
+  const hears = CODEX_PROVIDER.models.map((model) => ({ ...model, supportsAudioInput: true }));
+  await using _app = await openChat(threadWithHistory("voice", 1), {
+    ...CODEX_PROVIDER,
+    models: hears,
+  });
+  await userEvent.click(
+    page.elementLocator(surface()).getByRole("button", { name: "Record audio" }),
+  );
+  const dismiss = page.getByRole("button", { name: "Dismiss voice input error" });
+  await expect.element(dismiss).toBeVisible();
+  const notice = dismiss.element().closest(".shadow-lg")!;
+  const message = notice.querySelector<HTMLElement>("span[tabindex]")!;
+  expect(message.clientWidth).toBeGreaterThan(50);
+  const edges = notice.getBoundingClientRect();
+  const box = surface().getBoundingClientRect();
+  expect(edges.bottom).toBeLessThanOrEqual(box.top + 1);
+  expect(edges.right).toBeLessThanOrEqual(box.right);
+  for (const button of notice.querySelectorAll("button")) {
+    expect(button.getBoundingClientRect().right).toBeLessThanOrEqual(edges.right);
+  }
 });
 
 it("is tall while an approval waits", async () => {

@@ -92,10 +92,12 @@ function DesktopUpdateDownloadingIcon({ percent }: { readonly percent: number | 
 function DesktopUpdateDownloadedIcon() {
   return (
     <span className="relative grid size-4 place-items-center">
-      {/* Start the arc (lucide's first path) 15 units in, past the stretch that runs under the
-          badge, so it ends in its own round cap about 2px from the badge. Covering it with a
-          ring instead left its tip peeking out and painted the ring over the button surface. */}
-      <RotateCwIcon className="size-4 [&>path:first-child]:[stroke-dasharray:100] [&>path:first-child]:[stroke-dashoffset:-15]" />
+      {/* Cut the arc about 2px from the badge. Covering it with a ring instead would paint the
+          ring over the button surface. */}
+      <RotateCwIcon
+        className="size-4"
+        style={{ maskImage: "radial-gradient(circle at 15px 15px, transparent 6.5px, black 7px)" }}
+      />
       <span className="absolute -right-1 -bottom-1 grid size-2.5 place-items-center rounded-full bg-foreground text-background">
         <CheckIcon className="size-2" strokeWidth={3} />
       </span>
