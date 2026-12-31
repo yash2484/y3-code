@@ -171,7 +171,7 @@ These are running totals, to compare one version with the next.
 
 | Version | T3 Code | Features | Tests added | T3 Code files edited |
 | ------- | ------- | -------: | ----------: | -------------------: |
-| 1.7     | 0.1.18  |       10 |         191 |                   58 |
+| 1.7     | 0.1.18  |       10 |         191 |                   59 |
 | 1.6     | 0.1.18  |        9 |         164 |                   45 |
 | 1.5.3   | 0.1.18  |        8 |         125 |                   28 |
 | 1.5.1   | 0.1.18  |        7 |         115 |                   28 |
