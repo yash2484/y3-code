@@ -68,6 +68,7 @@ import { useLinkedEnvironments } from "../../state/peerLinks";
 import { useTurnItemDetail } from "../../state/queries";
 import { workEntryDisplayLabel, workEntryReadOutput } from "./MessagesTimeline.logic";
 import { cn } from "~/lib/utils";
+import { ViewedImageThumbs } from "../../viewedImages/ViewedImageThumbs";
 import { textDirection } from "~/textDirection";
 import type { MessageResolver } from "~/i18n/messages";
 import { formatUpcomingTimestamp } from "../../timestampFormat";
@@ -838,7 +839,9 @@ function WorkEntryLogRow(props: WorkEntryRowProps) {
       }
       beside={
         threadNames.unnamed.length === 0
-          ? undefined
+          ? viewedImagePath &&
+            viewedImage &&
+            !expanded && <ViewedImageThumbs paths={[viewedImagePath]} gallery={groupViewedImages} />
           : threadNames.unnamed.map((reference) => (
               <span
                 key={`${reference.environmentId ?? ""}:${reference.threadId}`}

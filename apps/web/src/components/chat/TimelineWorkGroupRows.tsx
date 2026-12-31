@@ -9,11 +9,9 @@ import type { ToolActivityIcon } from "@t3tools/contracts/providerRuntime";
 import type { WorktreeSetupSnapshot } from "@t3tools/contracts/worktreeSetup";
 import {
   liveThoughtLine,
-  resolveViewedImageAsset,
   workEntriesViewedImagePaths,
 } from "@t3tools/client-runtime/work-log/presentation";
 import { resolveWorkGroupScrollAnchor } from "@t3tools/client-runtime/work-log/scroll-anchor";
-import { useAssetUrls } from "~/assets/assetUrls";
 import { useStableCallback } from "~/hooks/useStableCallback";
 import { observeResize } from "~/lib/observeResize";
 import { tickTextContent } from "~/lib/tickTextContent";
@@ -24,7 +22,7 @@ import { LegendList, type LegendListRef } from "@legendapp/list/react";
 import { workEntryDisplayIndicatesToolFailure } from "../../session-logic";
 import ChatMarkdown from "../ChatMarkdown";
 import { escapeAsterisksOutsideMath } from "~/markdown/wordsHast";
-import { assetMediaActionsSource } from "./ChatMarkdownMedia";
+import { useViewedImageItems, ViewedImageThumbs } from "../../viewedImages/ViewedImageThumbs";
 import { ChevronDownIcon, ChevronRightIcon, Minimize2Icon, XIcon } from "lucide-react";
 import { Button } from "../ui/button";
 import { getVirtualizedScrollFadeClassName } from "../ui/scroll-area";
@@ -45,7 +43,6 @@ import {
   TimelineRowCtx,
   TimelineRowActivityCtx,
   WorkGroupViewCtx,
-  type WorkGroupViewedImage,
   type TimelineWorkEntry,
   type TimelineRow,
 } from "./timelineRowContext";
@@ -137,51 +134,6 @@ const groupedWorkEntryHeight = 28;
 const workGroupOverflowAllowance = 2 * groupedWorkEntryHeight;
 const workGroupOverflowAllowanceVar = "--work-group-overflow-allowance";
 
-// The thumbnail strip below the group is its own virtualized row, so the gallery an expanded
-// entry opens is built from the same entries rather than from the strip's mounted images.
-function useWorkGroupViewedImages(
-  groupedEntries: ReadonlyArray<TimelineWorkEntry>,
-): ReadonlyArray<WorkGroupViewedImage> {
-  const { threadRef, workspaceRoot, activeThreadEnvironmentId } = use(TimelineRowCtx);
-  const gt = useGT();
-  const fallbackName = gt({ context: "fallback name of an image without alt text" })`image`;
-  const viewed = threadRef
-    ? workEntriesViewedImagePaths(groupedEntries).flatMap((path) => {
-        const asset = resolveViewedImageAsset(path, {
-          threadId: threadRef.threadId,
-          workspaceRoot,
-        });
-        return asset ? [{ path, asset }] : [];
-      })
-    : [];
-  const environmentId = threadRef?.environmentId ?? activeThreadEnvironmentId;
-  const urls = useAssetUrls(
-    environmentId,
-    viewed.map(({ asset }) => asset.resource),
-  );
-  return viewed.map(({ path, asset }, index) => {
-    const url = urls[index];
-    if (!url) return { path, item: null };
-    const src = url + asset.srcFragment;
-    const name = asset.alt.trim() || fallbackName;
-    return {
-      path,
-      item: {
-        src,
-        name,
-        actionsSource: assetMediaActionsSource({
-          environmentId,
-          resource: asset.resource,
-          kind: "image",
-          name: asset.alt || fallbackName,
-          src,
-          workspaceRoot,
-        }),
-      },
-    };
-  });
-}
-
 function ExpandedWorkGroupEntries({
   anchorKey,
   entries,
@@ -214,7 +166,7 @@ function ExpandedWorkGroupEntries({
     });
   }
 
-  const viewedImages = useWorkGroupViewedImages(groupedEntries);
+  const { items: viewedImages } = useViewedImageItems(workEntriesViewedImagePaths(groupedEntries));
   const groupView = {
     state: viewState,
     viewedImages,
@@ -810,6 +762,7 @@ export function WorkGroupToggleTimelineRow({
       toolIcon={row.toolIcon ?? serverIcon}
       failed={row.hasFailure}
       expanded={row.expanded}
+      viewedImages={row.viewedImages}
       createdAt={row.createdAt}
       timestampFormat={ctx.timestampFormat}
       onToggle={() => ctx.onToggleWorkGroup(row.groupId, row.id)}
@@ -825,26 +778,52 @@ function WorkGroupHeader(props: {
   expanded: boolean;
   createdAt: string;
   timestampFormat: TimestampFormat;
+  viewedImages: ReadonlyArray<string> | undefined;
   onToggle: () => void;
 }) {
   const gt = useGT();
+  const label = props.failed ? gt`${{ label: props.label }}, tool call failed` : props.label;
+  const line = {
+    icon: (
+      <ToolActivityIconView
+        icon={props.toolIcon}
+        fallbackName={props.iconName}
+        className="size-4 shrink-0 stroke-2 text-icon-muted"
+        muted
+      />
+    ),
+    label: <span className="block truncate">{props.label}</span>,
+    trailing: (
+      <TimelineRowTimestamp createdAt={props.createdAt} timestampFormat={props.timestampFormat} />
+    ),
+  };
+  if (props.viewedImages) {
+    // A button cannot hold the buttons of the pictures.
+    return (
+      <WorkLogRow
+        {...line}
+        onClick={props.onToggle}
+        toggle={{
+          role: "button",
+          tabIndex: 0,
+          "aria-label": label,
+          "aria-expanded": props.expanded,
+          onKeyDown: (event) => {
+            if (event.key !== "Enter" && event.key !== " ") return;
+            event.preventDefault();
+            props.onToggle();
+          },
+        }}
+        beside={<ViewedImageThumbs paths={props.viewedImages} />}
+      />
+    );
+  }
   return (
     <WorkLogButton
-      aria-label={props.failed ? gt`${{ label: props.label }}, tool call failed` : props.label}
+      {...line}
+      aria-label={label}
       aria-expanded={props.expanded}
       onClick={props.onToggle}
-      icon={
-        <ToolActivityIconView
-          icon={props.toolIcon}
-          fallbackName={props.iconName}
-          className="size-4 shrink-0 stroke-2 text-icon-muted"
-          muted
-        />
-      }
-      label={<span className="block truncate">{props.label}</span>}
-      trailing={
-        <TimelineRowTimestamp createdAt={props.createdAt} timestampFormat={props.timestampFormat} />
-      }
     />
   );
 }

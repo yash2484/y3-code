@@ -98,6 +98,11 @@ import {
   formatSearchToolLabel,
 } from "@t3tools/shared/toolActivityCopy";
 import { isHostPath } from "@t3tools/shared/path";
+import {
+  foldedViewedImages,
+  placeViewedImages,
+  sameViewedImages,
+} from "../../viewedImages/viewedImages.logic";
 
 export function timelineEntryRunId(entry: TimelineEntry): RunId | null {
   if (entry.kind === "message") {
@@ -574,6 +579,8 @@ const LIVE_ACTIVITY_ROW_ID = "live-activity-row";
 export type MessagesTimelineRow = MessagesTimelineRowContent & {
   readonly continuesWorkLog?: boolean;
   readonly historyEndOrdinal?: number | undefined;
+  /** Pictures the agent looked at, shown on this line. */
+  readonly viewedImages?: ReadonlyArray<string>;
 };
 
 export function timelineRowHistoryEndOrdinal(row: MessagesTimelineRow): number | undefined {
@@ -2429,6 +2436,14 @@ export function deriveMessagesTimelineRows(
           ? [String(entry.entry.projectedItem.sourceItemId)]
           : [];
       });
+      const viewedImages = expanded
+        ? []
+        : foldedViewedImages(
+            [...turnFold.hiddenEntryIds].flatMap((entryId) => {
+              const entry = timelineEntryById.get(entryId);
+              return entry?.kind === "work" ? [entry.entry] : [];
+            }),
+          );
       nextRows.push({
         kind: "turn-fold",
         id: `turn-fold:${turnFold.runId}`,
@@ -2443,6 +2458,7 @@ export function deriveMessagesTimelineRows(
         label: turnFold.label,
         agents: agentsByRun.get(turnFold.runId),
         expanded,
+        ...(viewedImages.length > 0 ? { viewedImages } : {}),
       });
     }
 
@@ -3004,7 +3020,11 @@ export function deriveMessagesTimelineRows(
     });
   }
   const result = attachTrailingToolGroupsToAssistant(
-    attachCreatedThreadSummaries(nextRows, timelineEntries, collapsedFoldMemberIds),
+    attachCreatedThreadSummaries(
+      placeViewedImages(nextRows),
+      timelineEntries,
+      collapsedFoldMemberIds,
+    ),
   );
   return result.map((row, index) => {
     if (timelineRowIsWorkLog(row) && timelineRowIsWorkLog(result[index + 1])) {
@@ -3362,7 +3382,13 @@ function sameWorkEntries(a: ReadonlyArray<WorkLogEntry>, b: ReadonlyArray<WorkLo
 }
 
 function isRowUnchanged(a: MessagesTimelineRow, b: MessagesTimelineRow): boolean {
-  if (a.kind !== b.kind || a.id !== b.id || a.continuesWorkLog !== b.continuesWorkLog) return false;
+  if (
+    a.kind !== b.kind ||
+    a.id !== b.id ||
+    a.continuesWorkLog !== b.continuesWorkLog ||
+    !sameViewedImages(a, b)
+  )
+    return false;
 
   switch (a.kind) {
     case "working":
