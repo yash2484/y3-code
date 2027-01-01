@@ -338,8 +338,8 @@ export interface AgentTurn {
 }
 
 /**
- * What the agent did since the user's last message. Background work that finishes wakes the agent
- * in a new run, and a run can go on after a usage limit: both still answer that message.
+ * What the agent did since the user's last message. A run that background work, a usage limit or
+ * the Resume button started still answers that message.
  */
 export function currentTurn(
   {
@@ -351,18 +351,25 @@ export function currentTurn(
     readonly gaps?: ReadonlyArray<{ readonly ordinal: number }>;
   },
 ): AgentTurn {
-  const resumed = new Set(
-    runs.filter((run) => run.usageLimitContinuationOfRunId !== undefined).map((run) => run.id),
+  // Resume sends an empty message in the user's name.
+  const resumes = new Set(
+    runs
+      .filter((run) => run.manualContinuationOfRunId !== undefined)
+      .map((run) => run.userMessageId),
   );
-  const start = rows.findLastIndex(
-    ({ item }) =>
-      item.type === "user_message" &&
-      item.createdBy === "user" &&
-      item.status !== "pending" &&
-      item.idleCompaction === undefined &&
-      !(item.runId !== null && resumed.has(item.runId)),
-  );
-  const first = rows[start]?.item;
+  const startOf = (createdBy: "user" | "agent") =>
+    rows.findLastIndex(
+      ({ item }) =>
+        item.type === "user_message" &&
+        item.createdBy === createdBy &&
+        item.status !== "pending" &&
+        item.idleCompaction === undefined &&
+        !resumes.has(item.messageId),
+    );
+  const asked = startOf("user");
+  const first = rows[asked]?.item;
+  // A thread that another agent started may have no message from the user.
+  const start = asked === -1 ? startOf("agent") : asked;
   let isPartial =
     first === undefined
       ? history.hasMoreHistory
@@ -371,7 +378,7 @@ export function currentTurn(
   for (const { item } of rows.slice(start + 1)) {
     if (item.deferredWork !== undefined) isPartial = true;
     if (item.type === "assistant_message") {
-      if (item.streaming || item.text.trim() === "") continue;
+      if (item.streaming || plainText(item.text) === "") continue;
       const { id, runId, text: note } = item;
       steps.push({ id, runId, note, commands: 0, files: new Set() });
       continue;
@@ -393,12 +400,15 @@ export function currentTurn(
   };
 }
 
-/** The steps below a row that already shows the last note of this run. */
-export const stepsBefore = (
+/** The steps without the last note when the agent's row, on this run, already shows it. */
+export function stepsBefore(
   { steps }: AgentTurn,
-  notedRunId: RunId | null,
-): ReadonlyArray<TurnStep> =>
-  notedRunId !== null && steps.at(-1)?.runId === notedRunId ? steps.slice(0, -1) : steps;
+  runId: RunId | null,
+  ended: EndedAs | undefined,
+): ReadonlyArray<TurnStep> {
+  const isShown = ended ? ended === "finished" : steps.at(-1)?.runId === runId;
+  return isShown ? steps.slice(0, -1) : steps;
+}
 
 const MAX_FILES = 3;
 

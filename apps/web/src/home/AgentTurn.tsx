@@ -7,7 +7,7 @@ import { useId, useState } from "react";
 import { cn } from "../lib/utils";
 import { plainText } from "../needsYouCard/needsYouCard.logic";
 import { Section } from "./AgentProgress";
-import { shortNote, stepsBefore, type TurnStep } from "./home.logic";
+import { type EndedAs, shortNote, stepsBefore, type TurnStep } from "./home.logic";
 import { FOCUS_RING } from "./homeParts";
 import { agentTurnAtom } from "./turnSteps";
 
@@ -16,8 +16,8 @@ const SHOWN = 3;
 /** What the user last asked and what the agent has done about it, in its own words. */
 export function AgentTurn(props: {
   readonly threadRef: ScopedThreadRef;
-  /** The run whose last note the row already shows, if it shows one. */
-  readonly notedRunId: RunId | null;
+  readonly runId: RunId | null;
+  readonly ended: EndedAs | undefined;
 }) {
   const turn = useAtomValue(agentTurnAtom(props.threadRef));
   const gt = useGT();
@@ -25,7 +25,7 @@ export function AgentTurn(props: {
   const [isWhole, setIsWhole] = useState(false);
   if (turn === null) return null;
   const ask = turn.ask === null ? "" : plainText(turn.ask);
-  const steps = stepsBefore(turn, props.notedRunId);
+  const steps = stepsBefore(turn, props.runId, props.ended);
   // One more step takes no more room than the button for it.
   const more = steps.length > SHOWN + 1 ? steps.length - SHOWN : 0;
   if (ask === "" && steps.length === 0) return null;

@@ -5,6 +5,7 @@ import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
 import { mSource, msg } from "gt-react";
 
+import { plainText } from "../needsYouCard/needsYouCard.logic";
 import { environmentThreadDetails } from "../state/threads";
 import { shortNote } from "./home.logic";
 
@@ -23,7 +24,7 @@ const progressNoteAtomFamily = Atom.family((key: string) => {
         item.type === "assistant_message" &&
         item.runId === runId &&
         !item.streaming &&
-        item.text.trim() !== "",
+        plainText(item.text) !== "",
     );
     if (row?.item.type === "assistant_message") return shortNote(row.item.text);
     // A very long run loads without its middle, where its notes may be.

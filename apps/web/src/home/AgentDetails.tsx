@@ -78,10 +78,7 @@ export function AgentDetails(props: {
           <Activity row={activity} root={root} />
         </Section>
       ) : null}
-      <AgentTurn
-        threadRef={threadRef}
-        notedRunId={ended === undefined || ended === "finished" ? runId : null}
-      />
+      <AgentTurn threadRef={threadRef} runId={runId} ended={ended} />
       {files.shown.length > 0 ? (
         <Section title={ended ? <T>Changed</T> : <T>Changed so far</T>}>
           <ul className="flex flex-col gap-1 text-sm">

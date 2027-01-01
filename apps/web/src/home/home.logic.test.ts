@@ -13,6 +13,7 @@ import {
   changedFiles,
   currentActivity,
   currentTurn,
+  type EndedAs,
   headline,
   homeRows,
   homeStatus,
@@ -412,26 +413,64 @@ describe("currentTurn", () => {
     expect(turn.isPartial).toBe(false);
   });
 
-  it("keeps the message while background work or a usage limit starts new runs", () => {
+  it("keeps the message while the agent goes on in new runs", () => {
     const turn = turnOf(
       [
         asked("Write the brief"),
         said("Running the checks.", "one"),
         asked("The checks finished", { createdBy: "agent", runId: "two" }),
         said("Reading them.", "two"),
-        asked("Please continue", { runId: "three" }),
+        asked("Continue where you left off.", { createdBy: "agent", runId: "three" }),
         said("Writing.", "three"),
+        asked("", { runId: "four", messageId: "resume" }),
+        said("Nearly done.", "four"),
         asked("Waits its turn", { status: "pending" }),
         asked("/compact", { idleCompaction: {} }),
       ],
       all,
-      [{ id: "three", usageLimitContinuationOfRunId: "two" }],
+      [{ id: "four", userMessageId: "resume", manualContinuationOfRunId: "three" }],
     );
     expect(turn.ask).toBe("Write the brief");
     expect(turn.steps.map((step) => step.note)).toEqual([
       "Running the checks.",
       "Reading them.",
       "Writing.",
+      "Nearly done.",
+    ]);
+  });
+
+  it("starts again when the user steers a run that was resumed", () => {
+    const turn = turnOf(
+      [
+        asked("Write the brief"),
+        asked("", { runId: "two", messageId: "resume" }),
+        said("Writing.", "two"),
+        asked("Stop, fix the menu", { runId: "two", messageId: "steer" }),
+        said("Looking at it.", "two"),
+      ],
+      all,
+      [{ id: "two", userMessageId: "resume", manualContinuationOfRunId: "one" }],
+    );
+    expect(turn.ask).toBe("Stop, fix the menu");
+    expect(turn.steps.map((step) => step.note)).toEqual(["Looking at it."]);
+  });
+
+  it("starts at the latest message when another agent started the thread", () => {
+    const fromAgent = { createdBy: "agent" };
+    const turn = turnOf([
+      asked("First task", fromAgent),
+      said("Did the first."),
+      asked("Second task", fromAgent),
+      said("On the second."),
+    ]);
+    expect(turn.ask).toBeNull();
+    expect(turn.steps.map((step) => step.note)).toEqual(["On the second."]);
+  });
+
+  it("counts what follows a note without words for the note before it", () => {
+    const code = "```ts\nlet a;\n```";
+    expect(told(turnOf([asked("Go"), said("Trying this."), said(code), ran()]))).toEqual([
+      ["Trying this.", 1, 0],
     ]);
   });
 
@@ -455,12 +494,14 @@ describe("currentTurn", () => {
 
   it("does not repeat the note its row shows", () => {
     const turn = turnOf([asked("Go"), said("First.", "one"), said("Second.", "two")]);
-    const notes = (runId: string | null) =>
-      stepsBefore(turn, runId as RunId | null).map((step) => step.note);
+    const notes = (runId: string, ended?: EndedAs) =>
+      stepsBefore(turn, RunId.make(runId), ended).map((step) => step.note);
     expect(notes("two")).toEqual(["First."]);
     // The agent has not said anything in its new run yet, so its row shows no note.
     expect(notes("three")).toEqual(["First.", "Second."]);
-    expect(notes(null)).toEqual(["First.", "Second."]);
+    // A finished row shows the last answer of any run, and a failed one the error.
+    expect(notes("three", "finished")).toEqual(["First."]);
+    expect(notes("two", "failed")).toEqual(["First.", "Second."]);
   });
 });
 
