@@ -268,6 +268,41 @@ it("shows what an open agent runs and the files it changed", async () => {
   await expect.element(main.getByText("Running · Test the menu")).not.toBeInTheDocument();
 });
 
+it("puts subagents above the agent's own work, with their whole name while there is room", async () => {
+  const agent = busy("review", "All checks pass.");
+  const title = "Independent review of PR 42 by an agent that did not write the change";
+  const running = tool(agent, "tests", "command_execution", {
+    status: "running",
+    completedAt: null,
+    input: "vp test",
+    description: "Run the tests",
+  });
+  using _environment = installFakeEnvironment([
+    {
+      ...agent,
+      items: [...agent.items, running],
+      subagents: agent.subagents!.map((subagent) => ({ ...subagent, title, progress: "" })),
+    },
+  ]);
+  await page.viewport(1280, 860);
+  await using _app = await openApp("/");
+
+  await rowOf("review").click();
+  const name = main.getByText(title);
+  await expect.element(name).toBeVisible();
+  await expect.element(main.getByText("Running · Run the tests")).toBeVisible();
+  await expect.element(main.getByRole("heading", { name: "This turn" })).toBeVisible();
+  const details = document.getElementById(
+    rowOf("review").element().getAttribute("aria-controls")!,
+  )!;
+  expect([...details.querySelectorAll("h3")].map((heading) => heading.textContent)).toEqual([
+    "1 subagent working",
+    "Right now",
+    "This turn",
+  ]);
+  expect(name.element().scrollWidth).toBeLessThanOrEqual(name.element().clientWidth);
+});
+
 it("shows what an agent did about the last message, and no plan an earlier turn left open", async () => {
   const agent = busy("speed", "Measuring six versions.");
   const [ask, ...rest] = agent.items.slice(2);

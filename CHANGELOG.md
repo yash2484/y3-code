@@ -2,6 +2,14 @@
 
 What changed in each version of y3 Code, my personal build on top of T3 Code. T3 Code has its own version numbers, so an entry says when y3 Code moves to a new T3 Code release. All versions so far are based on T3 Code 0.1.18.
 
+## Version 1.7.2, 2 January 2027
+
+Subagents come first in an open agent on Home.
+
+- The running subagents are now above the command it runs and "This turn". Before, they were at the bottom, under the changed files. Only a question or an approval comes before them.
+- They have the full width of the card, so more of each subagent's name and latest progress fits.
+- Fixed: a subagent's name was cut short even when the rest of its line was empty. The card of a thread in the sidebar had the same fault.
+
 ## Version 1.7.1, 1 January 2027
 
 An open agent on Home shows its work instead of its plan.
@@ -181,6 +189,7 @@ These are running totals, to compare one version with the next.
 
 | Version | T3 Code | Features | Tests added | T3 Code files edited |
 | ------- | ------- | -------: | ----------: | -------------------: |
+| 1.7.2   | 0.1.18  |       10 |         203 |                   59 |
 | 1.7.1   | 0.1.18  |       10 |         202 |                   59 |
 | 1.7     | 0.1.18  |       10 |         191 |                   59 |
 | 1.6     | 0.1.18  |        9 |         164 |                   45 |

@@ -70,19 +70,22 @@ export function Subagents(props: {
   const count = props.working.length - shown.length;
   return (
     <ul className="flex flex-col gap-1 text-sm">
-      {shown.map((subagent) => (
-        <li key={subagent.id} className="flex items-center gap-2.5">
-          {showsFace(props.faces, "working") ? (
-            <ThreadFace seed={subagent.id} mood="working" className="size-[22px]" />
-          ) : null}
-          <span className="max-w-[60%] shrink-0 truncate">
-            {formatSubagentDisplayTitle(subagent.title ?? headline(subagent.prompt))}
-          </span>
-          <span className="min-w-0 truncate text-muted-foreground">
-            {subagentCardPreview({ status: "running", progress: subagent.progress })}
-          </span>
-        </li>
-      ))}
+      {shown.map((subagent) => {
+        const progress = subagentCardPreview({ status: "running", progress: subagent.progress });
+        return (
+          <li key={subagent.id} className="flex items-center gap-2.5">
+            {showsFace(props.faces, "working") ? (
+              <ThreadFace seed={subagent.id} mood="working" className="size-[22px]" />
+            ) : null}
+            <span className={cn("truncate", progress ? "max-w-[60%] shrink-0" : "min-w-0")}>
+              {formatSubagentDisplayTitle(subagent.title ?? headline(subagent.prompt))}
+            </span>
+            {progress ? (
+              <span className="min-w-0 truncate text-muted-foreground">{progress}</span>
+            ) : null}
+          </li>
+        );
+      })}
       {count > 0 ? (
         <li className="text-muted-foreground">
           {gt`${plural({ count }, { one: part`${{ count }} more`, other: part`${{ count }} more` })}`}
