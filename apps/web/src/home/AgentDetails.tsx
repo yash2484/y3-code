@@ -73,6 +73,14 @@ export function AgentDetails(props: {
         hasReplyBox
         onAnswered={() => focusThreadOnHome(threadKeyOf(thread))}
       />
+      {count > 0 ? (
+        <Section
+          title={gt`${plural({ count }, { one: part`${{ count }} subagent working`, other: part`${{ count }} subagents working` })}`}
+          isWide
+        >
+          <Subagents working={working} faces={faces} />
+        </Section>
+      ) : null}
       {activity !== null && isCompleteTurnItemRow(activity) ? (
         <Section title={<T>Right now</T>} isWide>
           <Activity row={activity} root={root} />
@@ -96,13 +104,6 @@ export function AgentDetails(props: {
               </li>
             ) : null}
           </ul>
-        </Section>
-      ) : null}
-      {count > 0 ? (
-        <Section
-          title={gt`${plural({ count }, { one: part`${{ count }} subagent working`, other: part`${{ count }} subagents working` })}`}
-        >
-          <Subagents working={working} faces={faces} />
         </Section>
       ) : null}
       <div className="@2xl:col-span-full">
