@@ -6,7 +6,7 @@ What changed in each version of y3 Code, my personal build on top of T3 Code. T3
 
 Subagents come first in an open agent on Home.
 
-- The running subagents are now above the command it runs and "This turn". Before, they were at the bottom, under the changed files. Only a question or an approval comes before them.
+- The running subagents are now above the command it runs and "This turn". Before, they came last, just above the reply box. Only a question or an approval comes before them.
 - They have the full width of the card, so more of each subagent's name and latest progress fits.
 - Fixed: a subagent's name was cut short even when the rest of its line was empty. The card of a thread in the sidebar had the same fault.
 

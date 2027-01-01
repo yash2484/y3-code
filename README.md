@@ -11,7 +11,7 @@ I use T3 Code every day to run coding agents on my own computer. This repository
 
 ### 1. A Home page for running agents
 
-<img src="./.github/readme/y3/home.png" width="800" alt="Home with the heading notes-app needs you above a message box, and three agents with pixel faces. One is open and shows its current command, its plan, the files it changed, two subagents and a reply box" />
+<img src="./.github/readme/y3/home.png" width="800" alt="Home with the heading notes-app needs you above a message box, and three agents with pixel faces. One is open and shows two subagents, its current command, its notes since my last message, the files it changed and a reply box" />
 
 The app opens on Home, pictured here with sample data. It shows what my agents are doing now, so I do not have to open each thread to find out.
 
