@@ -8,13 +8,27 @@ import type {
   OrchestrationV2Subagent,
 } from "@t3tools/contracts/orchestrationV2";
 import { part, plural, useGT, useMessages } from "gt-react";
+import type { ReactNode } from "react";
 
 import { workEntryDisplayLabel } from "../components/chat/MessagesTimeline.logic";
 import { ToolActivityIconView } from "../components/chat/TimelineToolActivityIcon";
 import { type FaceMode, showsFace } from "../faces/faces.logic";
 import { ThreadFace } from "../faces/ThreadFace";
+import { cn } from "../lib/utils";
 import { deriveTimelineEntriesFromVisibleTurnItems } from "../session-logic";
 import { headline } from "./home.logic";
+
+/** One part of an open agent. */
+export const Section = (props: {
+  readonly title: ReactNode;
+  readonly isWide?: boolean;
+  readonly children: ReactNode;
+}) => (
+  <section className={cn("min-w-0", props.isWide && "@2xl:col-span-full")}>
+    <h3 className="pb-1 font-medium text-muted-foreground text-sm">{props.title}</h3>
+    {props.children}
+  </section>
+);
 
 /** The tool an agent is using, as its chat shows it. */
 export function Activity(props: {

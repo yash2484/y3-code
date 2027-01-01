@@ -201,8 +201,7 @@ it("opens one agent at a time in place, and leads on to its chat", async () => {
   await expect.element(details).toBeVisible();
   await expect.element(main.getByText("Reviewer progress")).toBeVisible();
   await expect.element(main.getByText("Tester")).not.toBeInTheDocument();
-  // An agent without a plan or changed files says nothing about them.
-  await expect.element(main.getByRole("heading", { name: "Plan" })).not.toBeInTheDocument();
+  // An agent that changed no files says nothing about them.
   await expect.element(main.getByRole("heading", { name: /Changed/ })).not.toBeInTheDocument();
 
   await rowOf("door").click();
@@ -218,7 +217,7 @@ it("opens one agent at a time in place, and leads on to its chat", async () => {
   await vi.waitFor(() => expect(app.router.state.location.pathname).toContain("lens"));
 });
 
-it("shows what an open agent runs, its plan and the files it changed", async () => {
+it("shows what an open agent runs and the files it changed", async () => {
   const agent = busy("menu", "The new menu works on phones.");
   const edit = (path: string) => tool(agent, path, "file_change", { fileName: path });
   const working: FakeThread = {
@@ -233,27 +232,12 @@ it("shows what an open agent runs, its plan and the files it changed", async () 
         description: "Test the menu",
       }),
     ],
-    plans: [
-      {
-        id: PlanId.make("plan-menu"),
-        threadId: agent.id,
-        runId: agent.runs.at(-1)!.id,
-        nodeId: NodeId.make("node-menu"),
-        status: "active",
-        kind: "todo_list",
-        steps: [
-          { id: "1", text: "Build the new menu", status: "completed" },
-          { id: "2", text: "Check it with the keyboard", status: "running" },
-        ],
-      },
-    ],
   };
   using _environment = installFakeEnvironment([working]);
   await using _app = await openApp("/");
 
   await rowOf("menu").click();
   await expect.element(main.getByText("Running · Test the menu")).toBeVisible();
-  await expect.element(main.getByText(/Check it with the keyboard/)).toBeVisible();
   await expect.element(main.getByText("menu.css")).toBeVisible();
   await expect.element(main.getByText("2 more files")).toBeVisible();
   await expect.element(main.getByText("Footer.tsx")).not.toBeInTheDocument();
@@ -282,6 +266,58 @@ it("shows what an open agent runs, its plan and the files it changed", async () 
     .toBeVisible();
   await expect.element(main.getByText("The new menu is ready to try.")).toBeVisible();
   await expect.element(main.getByText("Running · Test the menu")).not.toBeInTheDocument();
+});
+
+it("shows what an agent did about the last message, and no plan an earlier turn left open", async () => {
+  const agent = busy("speed", "Measuring six versions.");
+  const [ask, ...rest] = agent.items.slice(2);
+  const note = (id: string, text: string) =>
+    tool(agent, id, "assistant_message", { ordinal: 2, text, streaming: false });
+  const command = (id: string) => tool(agent, id, "command_execution", { ordinal: 2, input: "ls" });
+  const working: FakeThread = {
+    ...agent,
+    items: [
+      ...agent.items.slice(0, 2),
+      ask!,
+      note("first", "I'll build the older versions."),
+      note("second", "Two of them need an older compiler."),
+      note("builds", "The builds work."),
+      note("third", "Checking memory."),
+      command("memory"),
+      command("disk"),
+      note("fourth", "One script now drives every version."),
+      tool(agent, "script", "file_change", { ordinal: 2, fileName: "measure.ts" }),
+      ...rest,
+    ].map((item, ordinal) => ({ ...item, ordinal })),
+    plans: [
+      {
+        id: PlanId.make("plan-speed"),
+        threadId: agent.id,
+        runId: agent.runs[0]!.id,
+        nodeId: NodeId.make("node-speed"),
+        status: "active",
+        kind: "todo_list",
+        steps: [{ id: "1", text: "Ask for a review", status: "running" }],
+      },
+    ],
+  };
+  using _environment = installFakeEnvironment([working]);
+  await using _app = await openApp("/");
+
+  await rowOf("speed").click();
+  const steps = main.getByRole("list").filter({ hasText: "Checking memory." }).last();
+  await expect.element(main.getByText("You: speed: question 1")).toBeVisible();
+  await expect.element(steps.getByText("Checking memory. 2 commands")).toBeVisible();
+  await expect.element(steps.getByText(/drives every version. 1 file changed/)).toBeVisible();
+  // The row itself shows the newest note.
+  await expect.element(steps.getByText("Measuring six versions.")).not.toBeInTheDocument();
+  await expect.element(main.getByText("Ask for a review")).not.toBeInTheDocument();
+
+  await expect.element(main.getByText("I'll build the older versions.")).not.toBeInTheDocument();
+  await main.getByRole("button", { name: "Show 2 earlier steps" }).click();
+  await expect.element(main.getByText("I'll build the older versions.")).toBeVisible();
+  await main.getByRole("button", { name: "Show fewer steps" }).click();
+  await expect.element(main.getByText("I'll build the older versions.")).not.toBeInTheDocument();
 });
 
 it("approves in place, and says so when that fails", async () => {

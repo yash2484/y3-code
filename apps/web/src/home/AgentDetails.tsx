@@ -6,25 +6,22 @@ import {
   isOrchestrationV2WorkActive,
   orchestrationV2SubagentDisplayStatus,
 } from "@t3tools/contracts/orchestrationV2";
-import { type Msg, msg, part, plural, T, useGT, useMessages } from "gt-react";
-import { CheckIcon, CircleDotIcon, CircleIcon } from "lucide-react";
-import type { ReactNode } from "react";
+import { part, plural, T, useGT } from "gt-react";
 
 import { DiffStatLabel } from "../components/chat/DiffStatLabel";
 import type { FaceMode } from "../faces/faces.logic";
 import { cn } from "../lib/utils";
-import { findLatestTaskList, type TaskListPlan } from "../session-logic";
 import { useThreadCheckpointSummaries } from "../state/entities";
 import { environmentThreadDetails } from "../state/threads";
 import { AgentAsk } from "./AgentAsk";
-import { Activity, Subagents } from "./AgentProgress";
+import { Activity, Section, Subagents } from "./AgentProgress";
 import { AgentReply } from "./AgentReply";
+import { AgentTurn } from "./AgentTurn";
 import {
   type ActiveThread,
   changedFiles,
   currentActivity,
   currentRunId,
-  planInUse,
   threadKeyOf,
 } from "./home.logic";
 import { refOf } from "./homeParts";
@@ -49,7 +46,6 @@ export function AgentDetails(props: {
   const rows = projection?.visibleTurnItems ?? [];
   const isAsking = requests !== null && requests.approvals.length + requests.userInputs.length > 0;
   const activity = ended || isAsking ? null : currentActivity(rows, runId);
-  const plan = planInUse(findLatestTaskList(projection), runId);
   // Before the run ends its checkpoint is missing or belongs to an earlier look at the folder.
   const checkpoint = ended
     ? (checkpoints.findLast((entry) => entry.runId === runId && turnHasChanges(entry)) ?? null)
@@ -82,11 +78,10 @@ export function AgentDetails(props: {
           <Activity row={activity} root={root} />
         </Section>
       ) : null}
-      {plan !== null ? (
-        <Section title={<T>Plan</T>}>
-          <Plan plan={plan} />
-        </Section>
-      ) : null}
+      <AgentTurn
+        threadRef={threadRef}
+        notedRunId={ended === undefined || ended === "finished" ? runId : null}
+      />
       {files.shown.length > 0 ? (
         <Section title={ended ? <T>Changed</T> : <T>Changed so far</T>}>
           <ul className="flex flex-col gap-1 text-sm">
@@ -117,62 +112,5 @@ export function AgentDetails(props: {
         <AgentReply item={item} requests={requests} />
       </div>
     </div>
-  );
-}
-
-const Section = (props: {
-  readonly title: ReactNode;
-  readonly isWide?: boolean;
-  readonly children: ReactNode;
-}) => (
-  <section className={cn("min-w-0", props.isWide && "@2xl:col-span-full")}>
-    <h3 className="pb-1 font-medium text-muted-foreground text-sm">{props.title}</h3>
-    {props.children}
-  </section>
-);
-
-const STEP_LABEL = {
-  pending: msg({ context: "task step that has not started" })`Pending`,
-  running: msg("Running"),
-  completed: msg("Completed"),
-} satisfies Record<TaskListPlan["steps"][number]["status"], string | Msg>;
-
-function Plan({ plan }: { readonly plan: TaskListPlan }) {
-  const m = useMessages();
-  return (
-    <ul className="flex max-h-48 flex-col gap-1 overflow-y-auto rounded-sm text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-      {plan.steps.map((step) => (
-        <li key={step.id} className="flex items-start gap-2">
-          <span
-            aria-hidden
-            className={cn(
-              "flex h-lh shrink-0 items-center [&>svg]:size-3.5",
-              step.status === "completed"
-                ? "text-success-foreground"
-                : step.status === "running"
-                  ? "text-primary"
-                  : "text-muted-foreground",
-            )}
-          >
-            {step.status === "completed" ? (
-              <CheckIcon />
-            ) : step.status === "running" ? (
-              <CircleDotIcon />
-            ) : (
-              <CircleIcon />
-            )}
-          </span>
-          <span
-            className={cn(
-              "wrap-anywhere min-w-0",
-              step.status === "running" ? "font-medium" : "text-muted-foreground",
-            )}
-          >
-            <span className="sr-only">{m(STEP_LABEL[step.status])}: </span>
-            {step.text}
-          </span>
-        </li>
-      ))}
-    </ul>
   );
 }

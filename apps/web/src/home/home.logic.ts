@@ -14,6 +14,7 @@ import {
 import { hasUnseenRunFailure } from "@t3tools/client-runtime/state/thread-settled";
 import type { RunId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { OrchestrationV2ThreadProjection } from "@t3tools/contracts/orchestrationV2";
 import { fileDisplayName, workspaceRelativeFilePath } from "@t3tools/shared/path";
 
 import type { FaceMood } from "../faces/faces.logic";
@@ -23,7 +24,6 @@ import {
   type NeedsYouKind,
   plainText,
 } from "../needsYouCard/needsYouCard.logic";
-import type { TaskListPlan } from "../session-logic";
 
 export type WaitingKind = NeedsYouKind | "finished";
 
@@ -265,6 +265,8 @@ export function homeStatus(active: ReadonlyArray<ActiveThread>): HomeStatus {
 
 // About two lines on Home.
 const MAX_NOTE_LENGTH = 180;
+// A shorter ending, such as "This changes nothing.", needs the sentence before it.
+const MIN_NOTE_LENGTH = 60;
 const sentences = new Intl.Segmenter(undefined, { granularity: "sentence" });
 
 /**
@@ -282,7 +284,10 @@ export function shortNote(markdown: string): string {
     .map(({ segment }) => segment.trim())
     .filter((sentence) => sentence !== "");
   let note = all.pop() ?? "";
-  while (all.length > 0 && all.at(-1)!.length + 1 + note.length <= MAX_NOTE_LENGTH) {
+  while (
+    all.length > 0 &&
+    (note.length < MIN_NOTE_LENGTH || all.at(-1)!.length + 1 + note.length <= MAX_NOTE_LENGTH)
+  ) {
     note = `${all.pop()!} ${note}`;
   }
   return note;
@@ -315,12 +320,85 @@ export const currentActivity = (
     ({ item }) => item.runId === runId && item.status === "running" && TOOLS.has(item.type),
   ) ?? null;
 
-/** An agent's plan, unless it belongs to an earlier run that completed it. */
-export function planInUse(plan: TaskListPlan | null, runId: RunId | null): TaskListPlan | null {
-  if (plan === null) return null;
-  const isOfThisRun = plan.runId === runId || plan.reportedByRunId === runId;
-  return isOfThisRun || plan.steps.some((step) => step.status !== "completed") ? plan : null;
+/** Something the agent said while it worked, and what it did before it spoke again. */
+export interface TurnStep {
+  readonly id: string;
+  readonly runId: RunId | null;
+  readonly note: string;
+  readonly commands: number;
+  readonly files: number;
 }
+
+export interface AgentTurn {
+  /** The user's message that began it, or null when that is not loaded. */
+  readonly ask: string | null;
+  readonly steps: ReadonlyArray<TurnStep>;
+  /** Some of the work is not loaded. */
+  readonly isPartial: boolean;
+}
+
+/**
+ * What the agent did since the user's last message. Background work that finishes wakes the agent
+ * in a new run, and a run can go on after a usage limit: both still answer that message.
+ */
+export function currentTurn(
+  {
+    visibleTurnItems: rows,
+    runs,
+  }: Pick<OrchestrationV2ThreadProjection, "visibleTurnItems" | "runs">,
+  history: {
+    readonly hasMoreHistory: boolean;
+    readonly gaps?: ReadonlyArray<{ readonly ordinal: number }>;
+  },
+): AgentTurn {
+  const resumed = new Set(
+    runs.filter((run) => run.usageLimitContinuationOfRunId !== undefined).map((run) => run.id),
+  );
+  const start = rows.findLastIndex(
+    ({ item }) =>
+      item.type === "user_message" &&
+      item.createdBy === "user" &&
+      item.status !== "pending" &&
+      item.idleCompaction === undefined &&
+      !(item.runId !== null && resumed.has(item.runId)),
+  );
+  const first = rows[start]?.item;
+  let isPartial =
+    first === undefined
+      ? history.hasMoreHistory
+      : (history.gaps ?? []).some((gap) => gap.ordinal > first.ordinal);
+  const steps: Array<Omit<TurnStep, "files"> & { commands: number; files: Set<string> }> = [];
+  for (const { item } of rows.slice(start + 1)) {
+    if (item.deferredWork !== undefined) isPartial = true;
+    if (item.type === "assistant_message") {
+      if (item.streaming || item.text.trim() === "") continue;
+      const { id, runId, text: note } = item;
+      steps.push({ id, runId, note, commands: 0, files: new Set() });
+      continue;
+    }
+    const step = steps.at(-1);
+    if (step === undefined) continue;
+    if (item.type === "command_execution" && item.status !== "running") step.commands += 1;
+    if (item.type === "file_change" && item.status === "completed") {
+      const paths = item.changes?.length
+        ? item.changes.map((change) => change.path)
+        : [item.fileName];
+      for (const path of paths) step.files.add(path);
+    }
+  }
+  return {
+    ask: first?.type === "user_message" ? first.text : null,
+    steps: steps.map((step) => ({ ...step, files: step.files.size })),
+    isPartial,
+  };
+}
+
+/** The steps below a row that already shows the last note of this run. */
+export const stepsBefore = (
+  { steps }: AgentTurn,
+  notedRunId: RunId | null,
+): ReadonlyArray<TurnStep> =>
+  notedRunId !== null && steps.at(-1)?.runId === notedRunId ? steps.slice(0, -1) : steps;
 
 const MAX_FILES = 3;
 

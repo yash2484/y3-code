@@ -9,20 +9,20 @@ import type { OrchestrationV2ThreadShell } from "@t3tools/contracts/orchestratio
 import * as DateTime from "effect/DateTime";
 import { describe, expect, it } from "vite-plus/test";
 
-import type { TaskListPlan } from "../session-logic";
 import {
   changedFiles,
   currentActivity,
+  currentTurn,
   headline,
   homeRows,
   homeStatus,
   homeThreads,
   isDisconnected,
   nextWaitingThread,
-  planInUse,
   readRemovals,
   replyTarget,
   shortNote,
+  stepsBefore,
   waitingThreads,
 } from "./home.logic";
 
@@ -248,6 +248,13 @@ describe("shortNote", () => {
     const note = shortNote(`${found} ${found} ${found} ${next}`);
     expect(note).toBe(`${found} ${next}`);
   });
+
+  it("does not end up with only a short last sentence", () => {
+    const plan = `I'll measure the versions ${"one after another and ".repeat(8)}compare them.`;
+    expect(shortNote(`Understood. ${plan} This changes nothing.`)).toBe(
+      `${plan} This changes nothing.`,
+    );
+  });
 });
 
 describe("headline", () => {
@@ -354,20 +361,106 @@ describe("changedFiles", () => {
   });
 });
 
-describe("planInUse", () => {
-  const plan = (runId: string, ...statuses: ReadonlyArray<string>) =>
-    ({
-      runId,
-      steps: statuses.map((status) => ({ status })),
-    }) as unknown as TaskListPlan;
+describe("currentTurn", () => {
+  const all = { hasMoreHistory: false };
+  const said = (text: string, runId: string = RUN) =>
+    item("assistant_message", "completed", { id: text, runId, text });
+  const asked = (text: string, fields: object = {}) =>
+    item("user_message", "completed", { createdBy: "user", text, ...fields });
+  const ran = (status = "completed") => item("command_execution", status);
+  const edited = (...paths: ReadonlyArray<string>) =>
+    item("file_change", "completed", {
+      fileName: paths[0],
+      changes: paths.map((path) => ({ path })),
+    });
+  const turnOf = (
+    rows: ReadonlyArray<ThreadStructureVisibleTurnItem>,
+    history: Parameters<typeof currentTurn>[1] = all,
+    runs: ReadonlyArray<object> = [],
+  ) => {
+    const visibleTurnItems = rows.map((each, ordinal) => ({
+      ...each,
+      item: { ...each.item, ordinal },
+    }));
+    return currentTurn(
+      { visibleTurnItems, runs } as unknown as Parameters<typeof currentTurn>[0],
+      history,
+    );
+  };
+  const told = (turn: ReturnType<typeof turnOf>) =>
+    turn.steps.map((step) => [step.note, step.commands, step.files]);
 
-  it("leaves out a plan that an earlier run completed", () => {
-    const done = plan("before", "completed", "completed");
-    expect(planInUse(done, RUN)).toBeNull();
-    expect(planInUse({ ...done, reportedByRunId: RUN }, RUN)).not.toBeNull();
-    expect(planInUse(plan("run", "completed"), RUN)).not.toBeNull();
-    expect(planInUse(plan("before", "completed", "pending"), RUN)).not.toBeNull();
-    expect(planInUse(null, RUN)).toBeNull();
+  it("counts what the agent did after each note since the last message", () => {
+    const turn = turnOf([
+      asked("Old question"),
+      said("Old answer"),
+      asked("Fix the menu"),
+      ran(),
+      said("Looking."),
+      ran(),
+      ran("failed"),
+      said("Editing."),
+      edited("a.ts", "b.ts"),
+      edited("a.ts"),
+      ran("running"),
+    ]);
+    expect(turn.ask).toBe("Fix the menu");
+    expect(told(turn)).toEqual([
+      ["Looking.", 2, 0],
+      ["Editing.", 0, 2],
+    ]);
+    expect(turn.isPartial).toBe(false);
+  });
+
+  it("keeps the message while background work or a usage limit starts new runs", () => {
+    const turn = turnOf(
+      [
+        asked("Write the brief"),
+        said("Running the checks.", "one"),
+        asked("The checks finished", { createdBy: "agent", runId: "two" }),
+        said("Reading them.", "two"),
+        asked("Please continue", { runId: "three" }),
+        said("Writing.", "three"),
+        asked("Waits its turn", { status: "pending" }),
+        asked("/compact", { idleCompaction: {} }),
+      ],
+      all,
+      [{ id: "three", usageLimitContinuationOfRunId: "two" }],
+    );
+    expect(turn.ask).toBe("Write the brief");
+    expect(turn.steps.map((step) => step.note)).toEqual([
+      "Running the checks.",
+      "Reading them.",
+      "Writing.",
+    ]);
+  });
+
+  it("leaves out a note still being written", () => {
+    const writing = item("assistant_message", "running", { text: "I", streaming: true });
+    expect(turnOf([asked("Go"), writing]).steps).toEqual([]);
+  });
+
+  it("says when part of the work is not loaded", () => {
+    const rows = [asked("Old"), asked("Go"), said("On it.")];
+    expect(turnOf(rows, { hasMoreHistory: true }).isPartial).toBe(false);
+    expect(turnOf(rows, { hasMoreHistory: true, gaps: [{ ordinal: 0 }] }).isPartial).toBe(false);
+    expect(turnOf(rows, { hasMoreHistory: true, gaps: [{ ordinal: 2 }] }).isPartial).toBe(true);
+    expect(turnOf([said("On it.")], { hasMoreHistory: true })).toMatchObject({
+      ask: null,
+      isPartial: true,
+    });
+    const folded = item("command_execution", "completed", { deferredWork: {} });
+    expect(turnOf([...rows, folded]).isPartial).toBe(true);
+  });
+
+  it("does not repeat the note its row shows", () => {
+    const turn = turnOf([asked("Go"), said("First.", "one"), said("Second.", "two")]);
+    const notes = (runId: string | null) =>
+      stepsBefore(turn, runId as RunId | null).map((step) => step.note);
+    expect(notes("two")).toEqual(["First."]);
+    // The agent has not said anything in its new run yet, so its row shows no note.
+    expect(notes("three")).toEqual(["First.", "Second."]);
+    expect(notes(null)).toEqual(["First.", "Second."]);
   });
 });
 
