@@ -7,7 +7,7 @@ What changed in each version of y3 Code, my personal build on top of T3 Code. T3
 An open agent on Home shows its work instead of its plan.
 
 - "This turn" has your last message and the agent's latest notes since then, each with the number of commands it ran and files it changed. The button above them shows the earlier ones.
-- Work the agent picks up again by itself, such as after a background command, stays under the same message.
+- Your answers to its questions stay under the same message, and so does work it picks up again by itself, such as after a background command.
 - The plan is gone from Home. An agent that moved on without ticking every step left its old plan there, sometimes for days.
 - When T3 Code has not loaded all of a very long turn, the card says that some steps are only in the chat.
 - An agent's line on Home is no longer only a short last sentence such as "This changes nothing." It has the sentence before it too.
@@ -181,7 +181,7 @@ These are running totals, to compare one version with the next.
 
 | Version | T3 Code | Features | Tests added | T3 Code files edited |
 | ------- | ------- | -------: | ----------: | -------------------: |
-| 1.7.1   | 0.1.18  |       10 |         200 |                   59 |
+| 1.7.1   | 0.1.18  |       10 |         202 |                   59 |
 | 1.7     | 0.1.18  |       10 |         191 |                   59 |
 | 1.6     | 0.1.18  |        9 |         164 |                   45 |
 | 1.5.3   | 0.1.18  |        8 |         125 |                   28 |

@@ -367,7 +367,13 @@ describe("currentTurn", () => {
   const said = (text: string, runId: string = RUN) =>
     item("assistant_message", "completed", { id: text, runId, text });
   const asked = (text: string, fields: object = {}) =>
-    item("user_message", "completed", { createdBy: "user", text, ...fields });
+    item("user_message", "completed", {
+      createdBy: "user",
+      messageId: text,
+      attachments: [],
+      text,
+      ...fields,
+    });
   const ran = (status = "completed") => item("command_execution", status);
   const edited = (...paths: ReadonlyArray<string>) =>
     item("file_change", "completed", {
@@ -453,6 +459,22 @@ describe("currentTurn", () => {
     );
     expect(turn.ask).toBe("Stop, fix the menu");
     expect(turn.steps.map((step) => step.note)).toEqual(["Looking at it."]);
+  });
+
+  it("keeps the message when the user answers a question about it", () => {
+    const turn = turnOf([
+      asked("Build the importer"),
+      said("Reading the schema."),
+      asked("Which database?\nPostgres", { messageId: "async-answer:request" }),
+      said("Using Postgres."),
+    ]);
+    expect(turn.ask).toBe("Build the importer");
+    expect(turn.steps.map((step) => step.note)).toEqual(["Reading the schema.", "Using Postgres."]);
+  });
+
+  it("names the files of a message without words", () => {
+    const attachments = [{ name: "menu.png" }, { name: "bug.png" }];
+    expect(turnOf([asked("", { attachments })]).ask).toBe("menu.png, bug.png");
   });
 
   it("starts at the latest message when another agent started the thread", () => {

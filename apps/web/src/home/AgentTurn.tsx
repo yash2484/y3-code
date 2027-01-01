@@ -5,7 +5,6 @@ import { part, plural, T, useGT } from "gt-react";
 import { useId, useState } from "react";
 
 import { cn } from "../lib/utils";
-import { plainText } from "../needsYouCard/needsYouCard.logic";
 import { Section } from "./AgentProgress";
 import { type EndedAs, shortNote, stepsBefore, type TurnStep } from "./home.logic";
 import { FOCUS_RING } from "./homeParts";
@@ -24,19 +23,19 @@ export function AgentTurn(props: {
   const listId = useId();
   const [isWhole, setIsWhole] = useState(false);
   if (turn === null) return null;
-  const ask = turn.ask === null ? "" : plainText(turn.ask);
+  const { ask } = turn;
   const steps = stepsBefore(turn, props.runId, props.ended);
   // One more step takes no more room than the button for it.
   const more = steps.length > SHOWN + 1 ? steps.length - SHOWN : 0;
-  if (ask === "" && steps.length === 0) return null;
+  if (!ask && steps.length === 0) return null;
   return (
     <Section title={<T>This turn</T>} isWide>
       <div className="flex max-w-prose flex-col items-start gap-2 text-sm">
-        {ask === "" ? null : (
+        {ask ? (
           <p className="wrap-anywhere line-clamp-2 text-muted-foreground" dir="auto">
             {gt`You: ${{ message: ask }}`}
           </p>
-        )}
+        ) : null}
         {turn.isPartial ? (
           <p className="text-muted-foreground">
             <T>Some steps are only in the chat.</T>

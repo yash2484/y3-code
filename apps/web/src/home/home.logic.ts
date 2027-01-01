@@ -338,8 +338,8 @@ export interface AgentTurn {
 }
 
 /**
- * What the agent did since the user's last message. A run that background work, a usage limit or
- * the Resume button started still answers that message.
+ * What the agent did since the user's last message. Answers to its questions, and runs started by
+ * background work, a usage limit or the Resume button, still belong to that message.
  */
 export function currentTurn(
   {
@@ -364,6 +364,7 @@ export function currentTurn(
         item.createdBy === createdBy &&
         item.status !== "pending" &&
         item.idleCompaction === undefined &&
+        !item.messageId.startsWith("async-answer:") &&
         !resumes.has(item.messageId),
     );
   const asked = startOf("user");
@@ -394,7 +395,10 @@ export function currentTurn(
     }
   }
   return {
-    ask: first?.type === "user_message" ? first.text : null,
+    ask:
+      first?.type === "user_message"
+        ? plainText(first.text) || first.attachments.map(({ name }) => name).join(", ")
+        : null,
     steps: steps.map((step) => ({ ...step, files: step.files.size })),
     isPartial,
   };

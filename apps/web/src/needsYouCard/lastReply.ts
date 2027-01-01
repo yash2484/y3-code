@@ -4,7 +4,7 @@ import * as Option from "effect/Option";
 import * as Atom from "effect/reactivity/Atom";
 
 import { environmentThreadDetails } from "../state/threads";
-import { plainReply } from "./needsYouCard.logic";
+import { plainReply, plainText } from "./needsYouCard.logic";
 
 /**
  * The agent's last finished message as plain text, "" when it has none, or null until the thread
@@ -17,7 +17,8 @@ const lastReplyAtomFamily = Atom.family((key: string) =>
     );
     if (thread === null) return null;
     const row = thread.visibleTurnItems.findLast(
-      ({ item }) => item.type === "assistant_message" && !item.streaming && item.text.trim() !== "",
+      ({ item }) =>
+        item.type === "assistant_message" && !item.streaming && plainText(item.text) !== "",
     );
     return row?.item.type === "assistant_message" ? plainReply(row.item.text) : "";
   }).pipe(Atom.setIdleTTL(0), Atom.withLabel(`web-last-reply:${key}`)),

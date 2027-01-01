@@ -318,6 +318,12 @@ it("shows what an agent did about the last message, and no plan an earlier turn 
   await expect.element(main.getByText("I'll build the older versions.")).toBeVisible();
   await main.getByRole("button", { name: "Show fewer steps" }).click();
   await expect.element(main.getByText("I'll build the older versions.")).not.toBeInTheDocument();
+
+  // An answer that ends in only code leaves the last words as the result, and not as a step too.
+  updateFakeThreads([finished(working, "```\nlet a;\n```")]);
+  await expect.element(rowOf("speed").getByText("Finished")).toBeVisible();
+  await expect.element(rowOf("speed").getByText("Measuring six versions.")).toBeVisible();
+  await expect.element(steps.getByText("Measuring six versions.")).not.toBeInTheDocument();
 });
 
 it("approves in place, and says so when that fails", async () => {
